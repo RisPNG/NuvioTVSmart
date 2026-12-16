@@ -30,7 +30,7 @@ function fakeEl() {
   };
 }
 
-function createDialog(options) {
+function createDialog(options, actions = []) {
   const document = {
     createElement: fakeEl,
     createElementNS: fakeEl,
@@ -49,16 +49,37 @@ function createDialog(options) {
   const dialog = new context.NuvioDialog({
     title: "t",
     ...options,
-    buttons: [{ label: "a" }, { label: "b" }, { label: "c" }]
+    buttons: ["Save", "Apply", "Cancel"].map((label) => ({
+      label,
+      onAction: () => actions.push(label)
+    }))
   });
   dialog.mount(fakeEl());
   return dialog;
 }
 
-test("pointer entering a dialog button moves the highlight to it", () => {
-  const dialog = createDialog();
+test("hover, Tab and reverse Tab keep Enter on the highlighted dialog action", () => {
+  const actions = [];
+  const dialog = createDialog({}, actions);
   dialog._buttonEls[2].listeners.mouseenter();
   assert.equal(dialog._focusedIndex, 2);
   assert.ok(dialog._buttonEls[2].classList.contains("focused"));
   assert.ok(!dialog._buttonEls[0].classList.contains("focused"));
+  const press = (key, shiftKey = false) => {
+    let prevented = false;
+    dialog._onKey({
+      key,
+      shiftKey,
+      preventDefault() {
+        prevented = true;
+      },
+      stopPropagation() {}
+    });
+    assert.equal(prevented, true);
+  };
+  press("Tab");
+  assert.ok(dialog._buttonEls[0].classList.contains("focused"));
+  press("Tab", true);
+  press("Enter");
+  assert.deepEqual(actions, ["Cancel"]);
 });
