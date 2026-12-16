@@ -1,4 +1,5 @@
 import { LocalStore } from "../../core/storage/localStore.js";
+import { containsPrivatePlaybackUrl } from "../../core/player/playbackUrlCredentials.js";
 
 const KEY = "lastPlaybackStream";
 
@@ -37,7 +38,7 @@ export const LastPlaybackStore = {
 
   remember({ url, headers } = {}) {
     const normalizedUrl = String(url || "").trim();
-    if (!/^https?:\/\//i.test(normalizedUrl)) {
+    if (!/^https?:\/\//i.test(normalizedUrl) || containsPrivatePlaybackUrl(normalizedUrl)) {
       return null;
     }
     const previous = this.get();
