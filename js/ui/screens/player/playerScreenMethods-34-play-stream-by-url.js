@@ -25,11 +25,13 @@ export function createPlayerScreenMethods34() {
         preservePlaybackRecoveryState = false,
         preserveTizenAvPlayConnectionRetryState = false,
         forceEngine = null,
+        browserTorrent = null,
         sourceCandidate: explicitSourceCandidate = null,
         mountToken = null
       } = {}
     ) {
       if (!this.isActiveMountToken(mountToken)) {
+        browserTorrent?.abort();
         return;
       }
       const webOsAddonSubtitleRestoreRequestId = Number(this.webOsAddonSubtitleRestoreRequestId || 0) + 1;
@@ -46,10 +48,8 @@ export function createPlayerScreenMethods34() {
         this.tizenAvPlayConnectionRetryBudgetResetTimer = null;
         this.tizenAvPlayConnectionRetryAttempts = 0;
       }
-      if (this.isExternalFrameMode()) {
-        return;
-      }
-      if (!streamUrl) {
+      if (this.isExternalFrameMode() || !streamUrl) {
+        browserTorrent?.abort();
         return;
       }
 
@@ -64,6 +64,7 @@ export function createPlayerScreenMethods34() {
         forceEngine
       );
       if (isExpiredStreamUrl(normalizedStreamUrl)) {
+        browserTorrent?.abort();
         this.showExpiredStreamError(normalizedStreamUrl, {
           sourceCandidate,
           reason: "stream-url-expired"
@@ -97,7 +98,9 @@ export function createPlayerScreenMethods34() {
         }
       };
       try {
-        const selectedIndex = this.streamCandidates.findIndex((entry) => entry.url === normalizedStreamUrl);
+        const selectedIndex = this.streamCandidates.findIndex((entry) =>
+          browserTorrent ? entry.id === sourceCandidate.id : entry.url === normalizedStreamUrl
+        );
         if (selectedIndex >= 0) {
           this.currentStreamIndex = selectedIndex;
         }
@@ -243,6 +246,10 @@ export function createPlayerScreenMethods34() {
         this.trackDiscoveryStartedAt = 0;
         this.trackDiscoveryDeadline = 0;
         const previousPlaybackUrl = this.activePlaybackUrl;
+        if (previousPlaybackUrl !== streamUrl) {
+          PlayerController.currentBrowserTorrent?.abort();
+          PlayerController.currentBrowserTorrent = browserTorrent;
+        }
         this.activePlaybackUrl = streamUrl;
         this.syncHdrPresentation?.();
         if (!preservePresentedPlaybackFrame) {
@@ -344,7 +351,7 @@ export function createPlayerScreenMethods34() {
             }
           });
           await this.waitForInitialEmbeddedTrackBootstrap();
-          if (!this.isActiveMountToken(mountToken)) {
+          if (!this.isActiveMountToken(mountToken) || browserTorrent?.signal.aborted) {
             return;
           }
         }
@@ -387,6 +394,7 @@ export function createPlayerScreenMethods34() {
         this.schedulePlaybackStallGuard();
       } finally {
         if (!streamStartHandedOff) {
+          browserTorrent?.abort();
           clearAwaitingStreamStart();
         }
       }

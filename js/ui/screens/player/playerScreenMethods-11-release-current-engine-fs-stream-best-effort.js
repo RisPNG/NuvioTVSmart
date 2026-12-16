@@ -29,6 +29,8 @@ export function createPlayerScreenMethods11() {
 
   return {
     releaseCurrentEngineFsStreamBestEffort(reason = "cleanup", { removeTorrent = false, deferRemoveMs = 0 } = {}) {
+      PlayerController.pendingBrowserTorrent?.abort();
+      PlayerController.currentBrowserTorrent?.abort();
       const current = this.currentEngineFsStream;
       if (!current) {
         return;
@@ -62,6 +64,7 @@ export function createPlayerScreenMethods11() {
         if (this.hasPresentedPlaybackFrame && !this.postPlayNaturalCompletionPrepared && TrackingScrobbleService.isEnabled())
           TrackingScrobbleService.stop(this.buildScrobbleContext());
         void PlayerController.flushCurrentProgress({ forceCloudSync: true });
+        PlayerController.cancelBrowserPlayback?.abort();
         this.sendEngineFsRemoveOnPageExit();
         this.releaseCurrentEngineFsStreamBestEffort("player-exit", { removeTorrent: true });
       };

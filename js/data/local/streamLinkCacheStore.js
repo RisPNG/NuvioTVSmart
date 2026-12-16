@@ -1,6 +1,7 @@
 import { LocalStore } from "../../core/storage/localStore.js";
 import { ProfileManager } from "../../core/profile/profileManager.js";
 import { isExpiredStreamUrl } from "../../core/player/hlsNetworkErrorPolicy.js";
+import { containsPrivatePlaybackUrl } from "../../core/player/playbackUrlCredentials.js";
 
 const KEY = "streamLinkCache";
 const MAX_ENTRIES = 500;
@@ -38,7 +39,9 @@ export function isReusableHttpUrl(value) {
   try {
     const url = new URL(value);
     return (
-      /^https?:$/.test(url.protocol) && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
+      /^https?:$/.test(url.protocol) &&
+      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) &&
+      !containsPrivatePlaybackUrl(url.href)
     );
   } catch (_) {
     return false;

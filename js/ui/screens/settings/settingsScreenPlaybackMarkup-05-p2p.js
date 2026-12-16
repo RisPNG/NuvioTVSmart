@@ -1,23 +1,32 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./settingsScreenContext.js";
+import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 
-export function renderPlaybackP2pBody(
-  model,
-  {
-    torrentSettings,
-    tizenP2pUnsupported,
-    p2pUnavailableSubtitle,
-    p2pCacheSupported = false,
-    p2pCacheClearing = false,
-    p2pCacheClearedBytes = null,
-    p2pCacheState = null
-  }
-) {
-  const { t, formatByteSize } = internals;
+export function renderPlaybackP2pBody(model, { essential = false } = {}) {
+  const { t, formatByteSize, Platform, TizenCapabilities, TorrentSettingsStore, P2pCacheService } = internals;
+  const browserServer = Platform.isBrowser() && globalThis.__NUVIO_ENV__?.BROWSER_SERVER === true;
+  if (browserServer && !BrowserTorrentResolver.supportsP2p()) return "";
+  const torrentSettings = model.torrent || TorrentSettingsStore.get();
+  const tizenP2pUnsupported = TizenCapabilities.isP2pUnsupported();
+  const p2pUnavailableSubtitle = tizenP2pUnsupported ? t("settings_p2p_unsupported_subtitle", {}, "Not supported on this TV.") : "";
+  const toggle = this.renderToggleRow({
+    focusKey: "playback:p2pEnabled",
+    title: essential ? t("essential_p2p_streams", {}, "P2P streams") : t("settings_p2p_title"),
+    subtitle: tizenP2pUnsupported
+      ? p2pUnavailableSubtitle
+      : essential
+        ? t("essential_p2p_streams_subtitle", {}, "Allow peer-to-peer stream playback.")
+        : t("settings_p2p_subtitle"),
+    checked: !tizenP2pUnsupported && Boolean(torrentSettings.p2pEnabled),
+    disabled: tizenP2pUnsupported
+  });
+  if (browserServer || essential) return toggle;
+
+  const { p2pCacheClearing, p2pCacheClearedBytes, p2pCacheState } = this;
   const profile = String(torrentSettings.torrentProfile || "BALANCED");
   const cacheSize = String(torrentSettings.torrentCacheSize || "GB_2");
   const cacheSizeLabelKey = cacheSize === "NONE" ? "settings_p2p_cache_none" : `settings_p2p_cache_${cacheSize.replace("GB_", "")}_gb`;
-  const cacheAvailable = p2pCacheSupported && !tizenP2pUnsupported;
+  const cacheAvailable = P2pCacheService.supportsCacheControls() && !tizenP2pUnsupported;
   const cacheState = p2pCacheState || null;
   let cacheSubtitle = t(
     "settings_p2p_clear_cache_usage_pending",
@@ -43,13 +52,7 @@ export function renderPlaybackP2pBody(
   }
   return `
           <div class="settings-stack">
-            ${this.renderToggleRow({
-              focusKey: "playback:p2pEnabled",
-              title: t("settings_p2p_title"),
-              subtitle: p2pUnavailableSubtitle,
-              checked: tizenP2pUnsupported ? false : Boolean(torrentSettings.p2pEnabled),
-              disabled: tizenP2pUnsupported
-            })}
+            ${toggle}
             ${this.renderToggleRow({
               focusKey: "playback:hideTorrentStats",
               title: t("settings_p2p_hide_stats_title"),

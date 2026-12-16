@@ -295,7 +295,25 @@ export function createPlayerControllerMethods10() {
           return this.seekWebOsExactly(seconds, { paused });
         }
         this.cancelWebOsExactSeek();
-        this.video.currentTime = seconds;
+        const conversion = this.browserConversion;
+        const localTime = seconds - (conversion?.offset || 0);
+        if (conversion?.duration && (localTime < 0 || localTime > (this.video.duration || 0))) {
+          const offsetMs = Math.min(Math.round(seconds * 1000), Math.floor(conversion.duration * 1000) - 1);
+          const url = new URL("../" + offsetMs + "/index.m3u8", conversion.url).href;
+          conversion.offset = offsetMs / 1000;
+          conversion.paused = paused;
+          this.currentPlaybackUrl = url;
+          if (this.hlsInstance) {
+            if (this.hlsInstance.audioTrack >= 0) conversion.audio = this.hlsInstance.audioTrack;
+            if (this.hlsInstance.subtitleTracks.length) conversion.subtitle = this.hlsInstance.subtitleTrack;
+            if (!this.playWithHlsJs(url, {}, this.playRequestToken)) return false;
+          } else {
+            this.applyNativeSource(url, "application/vnd.apple.mpegurl", "native-hls");
+            if (!paused) this.attemptVideoPlay({ playToken: this.playRequestToken });
+          }
+        } else {
+          this.video.currentTime = localTime;
+        }
         this.scheduleProgressSyncAfterSeek();
         return true;
       }
