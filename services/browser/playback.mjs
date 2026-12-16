@@ -80,6 +80,10 @@ export async function servePlayback(
     response.writeHead(429).end();
     return;
   }
+  if (index !== "0") {
+    session.indexes.delete(source);
+    session.indexes.set(source, Number(index));
+  }
   session.readers++;
   const headers = { ...session.headers, "accept-encoding": "identity" };
   if (new URL(source).origin !== session.origin) {
