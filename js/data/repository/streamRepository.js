@@ -1,7 +1,7 @@
 import { MediaServerRepository, isMediaServerBase } from "../mediaserver/mediaServerRepository.js";
 import { safeApiCall } from "../../core/network/safeApiCall.js";
 import { addonRepository } from "./addonRepository.js";
-import { StreamApi } from "../remote/api/streamApi.js";
+import { AddonApi } from "../remote/api/addonApi.js";
 import { MetaApi } from "../remote/api/metaApi.js";
 import { PluginManager } from "../../core/player/pluginManager.js";
 import { mapPluginStreamGroup } from "../../core/player/pluginStreamMapping.js";
@@ -187,7 +187,7 @@ class StreamRepository {
       return MediaServerRepository.streams(baseUrl, type, videoId, signal);
     const url = this.buildStreamUrl(baseUrl, type, videoId);
     const result = await safeApiCall(() =>
-      StreamApi.getStreams(url, { timeoutMs: STREAM_SOURCE_REQUEST_TIMEOUT_MS, signal })
+      AddonApi.getStreams(url, { timeoutMs: STREAM_SOURCE_REQUEST_TIMEOUT_MS, signal })
     );
     if (result.status !== "success") {
       return result;
@@ -329,18 +329,20 @@ class StreamRepository {
     };
 
     const addonSourceAddons = options.preferredPluginOnly === true ? [] : installedAddons;
+    const tmdbVideo = /^tmdb:(?:(?:movie|series):)?(\d+)(:\d+:\d+)?$/.exec(videoId);
     const runAddonTask = async (addon) => {
       try {
-        // Match Android's stream capability filter: an addon is eligible only
-        // when its stream resource supports the requested type and ID prefix.
-        // Do not infer a different request type from an ID prefix here; Android
-        // deliberately does not make that fallback for stream requests.
         const streamRequestType = addonRepository.resolveResourceRequestType(
           addon,
           "stream",
           type,
           videoId
         );
+        const imdbRequestType =
+          tmdbVideo &&
+          ["movie", "series"].includes(type) &&
+          !isMediaServerBase(addon.baseUrl) &&
+          addonRepository.resolveResourceRequestType(addon, "stream", type, "tt");
         const metaRequestType = addonRepository.resolveResourceRequestType(
           addon,
           "meta",
@@ -348,17 +350,15 @@ class StreamRepository {
           videoId,
           { allowIdTypeFallback: true }
         );
-        const canStream = Boolean(streamRequestType);
-        const canMeta = Boolean(metaRequestType);
         // Meta-only stream discovery is a compatibility path for debrid cloud
         // items, which are exposed through the `other` type. Regular movie/series
         // metadata addons must not be queried as stream sources.
         const canTryMetaOnlyStreams =
-          canMeta &&
+          metaRequestType &&
           String(type || "")
             .trim()
             .toLowerCase() === "other";
-        if (!canStream && !canTryMetaOnlyStreams) {
+        if (!streamRequestType && !imdbRequestType && !canTryMetaOnlyStreams) {
           return null;
         }
         if (options.signal?.aborted) {
@@ -367,38 +367,37 @@ class StreamRepository {
         const orderIndex = Number(addon.orderIndex ?? Number.MAX_SAFE_INTEGER);
         notifyAddon(addon, orderIndex);
         let addonStreams = [];
-        let streamRequestSucceeded = false;
-        if (canStream) {
-          const streamsResult = await this.getStreamsFromAddon(
-            addon.baseUrl,
-            streamRequestType,
-            videoId,
-            { signal: options.signal }
-          );
-          if (streamsResult.status === "success") {
-            streamRequestSucceeded = true;
-            if (streamsResult.data.length) {
-              addonStreams = streamsResult.data;
-            }
+        let requestId = videoId;
+        let requestType = streamRequestType;
+        while (!options.signal?.aborted) {
+          let streamRequestSucceeded = false;
+          if (requestType) {
+            const result = await this.getStreamsFromAddon(addon.baseUrl, requestType, requestId, {
+              signal: options.signal
+            });
+            if (options.signal?.aborted) return null;
+            streamRequestSucceeded = result.status === "success";
+            if (streamRequestSucceeded) addonStreams = result.data;
           }
-        }
-        if (options.signal?.aborted) {
-          return null;
-        }
-        // Match Android: when a declared stream endpoint succeeds with no
-        // results, try the matching meta video's inline streams even if the
-        // manifest omitted its meta resource. Keep the existing meta-only
-        // compatibility path for debrid cloud `other` catalogs as well.
-        if (
-          addonStreams.length === 0 &&
-          ((canStream && streamRequestSucceeded) || canTryMetaOnlyStreams)
-        ) {
-          addonStreams = await this.fetchInlineStreamsFromMeta(
-            addon,
-            canStream ? streamRequestType : metaRequestType,
-            videoId,
-            { signal: options.signal }
-          );
+          if (!addonStreams.length && (streamRequestSucceeded || canTryMetaOnlyStreams)) {
+            addonStreams = await this.fetchInlineStreamsFromMeta(
+              addon,
+              requestType || metaRequestType,
+              requestId,
+              { signal: options.signal }
+            );
+          }
+          if (
+            addonStreams.length ||
+            !imdbRequestType ||
+            requestId !== videoId ||
+            options.signal?.aborted
+          )
+            break;
+          const imdb = await TmdbService.tmdbToImdb(tmdbVideo[1], type);
+          if (!imdb) break;
+          requestId = imdb + (tmdbVideo[2] || "");
+          requestType = imdbRequestType;
         }
         if (addonStreams.length === 0) {
           return null;
