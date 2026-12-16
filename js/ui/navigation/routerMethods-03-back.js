@@ -153,6 +153,7 @@ export function createRouterMethods03() {
                 previousRoute
               }
             );
+            this.syncBrowserBackButton();
           } finally {
             this.completeRouteReturnBackGuard?.(guardId);
           }
@@ -194,6 +195,7 @@ export function createRouterMethods03() {
         });
 
         await this.routes[previousRoute].mount(previousParams, navigationContext);
+        this.syncBrowserBackButton();
       } finally {
         this.completeRouteReturnBackGuard?.(guardId);
       }

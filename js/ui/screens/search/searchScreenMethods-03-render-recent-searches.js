@@ -172,20 +172,21 @@ export function createSearchScreenMethods03() {
     hasPendingPosterHold(node) {
       return this.pendingPosterHoldTarget === node && Boolean(this.pendingPosterHoldTimer);
     },
-    startPendingPosterHold(node) {
+    startPendingPosterHold(node, fromPointer = false) {
       this.cancelPendingPosterHold();
       if (!this.isPosterHoldTarget(node)) {
-        return;
+        return false;
       }
       this.pendingPosterHoldTarget = node;
       this.pendingPosterHoldTimer = setTimeout(() => {
         this.pendingPosterHoldTimer = null;
         const target = this.pendingPosterHoldTarget;
         this.pendingPosterHoldTarget = null;
-        if (target?.isConnected && target.classList.contains("focused")) {
-          void this.openPosterOptionsMenu(target);
+        if (target?.isConnected && (fromPointer || target.classList.contains("focused"))) {
+          void this.openPosterOptionsMenu(target, fromPointer);
         }
       }, POSTER_HOLD_DELAY_MS);
+      return true;
     },
     completePendingPosterHold(node, event = null) {
       if (!this.pendingPosterHoldTarget) {
@@ -204,7 +205,7 @@ export function createSearchScreenMethods03() {
       }
       return true;
     },
-    async openPosterOptionsMenu(node) {
+    async openPosterOptionsMenu(node, fromPointer = false) {
       const item = posterItemFromNode(node);
       if (!item?.id) {
         return false;
@@ -248,8 +249,8 @@ export function createSearchScreenMethods03() {
           }
         });
       }
-      this.suppressHoldMenuEnterUntilKeyUp = true;
-      return this.posterOptionsController.open(item);
+      this.suppressHoldMenuEnterUntilKeyUp = !fromPointer;
+      return this.posterOptionsController.open(item, { fromPointer });
     },
     closePosterOptionsMenu() {
       if (!this.posterOptionsController?.dialog) {

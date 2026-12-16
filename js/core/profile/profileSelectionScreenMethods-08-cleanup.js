@@ -8,6 +8,8 @@ export function createProfileSelectionScreenMethods08() {
       this.profileBackgroundUnsubscribe?.();
       this.profileBackgroundUnsubscribe = null;
       this._destroyDialogs();
+      this.profilePointers?.abort();
+      this.profilePointers = null;
       this.cancelPendingProfileHold();
       this.focusedNode = null;
       if (this._bgAnimRaf) {
