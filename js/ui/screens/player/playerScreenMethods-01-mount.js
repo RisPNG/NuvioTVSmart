@@ -1,4 +1,5 @@
 import { canResolveMediaServerStream } from "../../../data/mediaserver/mediaServerRepository.js";
+import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 import { loadPlayerShuffleWatched } from "./playerEpisodeShuffle.js";
 import { activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
 import { sourceFallbackKey } from "../../../core/player/sourceFallback.js";
@@ -151,13 +152,14 @@ export function createPlayerScreenMethods01() {
         ]);
       }
 
-      this.currentStreamIndex = this.streamCandidates.findIndex(
-        (stream) =>
-          (preferredStreamCandidate && String(stream?.id || "") === String(preferredStreamCandidate.id || "")) ||
-          stream.url === initialStreamLocator ||
-          stream.externalUrl === initialStreamLocator ||
-          (initialStreamUrl && streamDirectPlaybackUrl(stream) === initialStreamUrl)
-      );
+      this.currentStreamIndex = preferredStreamCandidate
+        ? this.streamCandidates.indexOf(preferredStreamCandidate)
+        : this.streamCandidates.findIndex(
+            (stream) =>
+              (!initialStreamLocator && stream === initialStreamCandidate) ||
+              (initialStreamLocator && (stream.url === initialStreamLocator || stream.externalUrl === initialStreamLocator)) ||
+              (initialStreamUrl && streamDirectPlaybackUrl(stream) === initialStreamUrl)
+          );
       if (this.currentStreamIndex < 0) {
         this.currentStreamIndex = 0;
       }
@@ -316,7 +318,8 @@ export function createPlayerScreenMethods01() {
           (canResolveMediaServerStream(sourceCandidate) ||
             DirectDebridResolver.canResolveStream(sourceCandidate) ||
             WebOsEngineFsResolver.canResolveStream(sourceCandidate) ||
-            TizenStreamingServerResolver.canResolveStream(sourceCandidate))
+            TizenStreamingServerResolver.canResolveStream(sourceCandidate) ||
+            (BrowserTorrentResolver.supportsP2p() && DirectDebridResolver.isTorrentStream(sourceCandidate)))
         ) {
           void this.playStreamCandidate(sourceCandidate, {
             preservePendingRestore: true,

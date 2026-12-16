@@ -72,8 +72,8 @@ export function createPlayerControllerMethods13() {
         // playlist error counter across video and audio playlists, hence 12 retries.
         playlistLoadPolicy: {
           default: {
-            maxTimeToFirstByteMs: 10000,
-            maxLoadTimeMs: 20000,
+            maxTimeToFirstByteMs: this.browserConversion ? 30000 : 10000,
+            maxLoadTimeMs: this.browserConversion ? 30000 : 20000,
             timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 },
             errorRetry: { maxNumRetry: 12, retryDelayMs: 1000, maxRetryDelayMs: 5000 }
           }
@@ -301,6 +301,8 @@ export function createPlayerControllerMethods13() {
         if (!this.isPlaybackRequestActive(playToken, url)) {
           return;
         }
+        if (this.browserConversion?.audio >= 0) hls.setAudioOption(hls.allAudioTracks[this.browserConversion.audio]);
+        if (this.browserConversion?.subtitle >= 0) hls.setSubtitleOption(hls.allSubtitleTracks[this.browserConversion.subtitle]);
         // Android's HlsMediaSource delegates the initial rendition to adaptive
         // track selection. Keep the same contract here instead of forcing the
         // highest level before hls.js has a bandwidth sample; that first request
@@ -318,9 +320,13 @@ export function createPlayerControllerMethods13() {
           }
         }
         try {
-          hls.startLoad();
+          hls.startLoad(this.browserConversion ? 0 : -1);
         } catch (_) {
           // hls.js may already be loading on older builds.
+        }
+        if (this.browserConversion?.paused) {
+          this.browserConversion.paused = false;
+          return;
         }
         this.applyStartupAudioGateToVideo();
         const playPromise = this.video.play();
