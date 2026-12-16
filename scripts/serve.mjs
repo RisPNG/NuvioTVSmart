@@ -1,21 +1,29 @@
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
-import { readFile, stat } from "node:fs/promises";
-import { spawn } from "node:child_process";
+import { createReadStream } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { buildRuntimeEnvScript, readEnvProperties } from "./envProperties.mjs";
+import { createNuvioSessionVerifier } from "../services/browser/accountAuth.mjs";
+import { fetchPluginResource, pluginHealth } from "../services/browser/pluginFetch.mjs";
+import { openPlayback, servePlayback } from "../services/browser/playback.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, "..");
+const rootDir = fileURLToPath(new URL("../", import.meta.url));
 const distDir = path.join(rootDir, "dist");
-const host = process.env.HOST || "0.0.0.0";
-const port = Number(process.env.PORT || 4173);
-const mediaRuntimePath = path.join(rootDir, "services", "webos", "runtime", "media-http.cjs");
-const mediaServerPorts = [2710, 2711, 2712, 2713, 2714];
-const mediaProbeTimeoutMs = 1200;
-let mediaRuntimeProcess = null;
-let cachedMediaServerPort = mediaServerPorts[0];
+const host = process.env.HOST || "127.0.0.1";
+const port = Number(process.env.PORT || 12360);
+const { env } = await readEnvProperties({ rootDir });
+const verifySession = createNuvioSessionVerifier({
+  supabaseUrl: env.NUVIO_SUPABASE_URL,
+  anonKey: env.NUVIO_SUPABASE_ANON_KEY
+});
+const runtime =
+  buildRuntimeEnvScript({ ...env, TRAKT_CLIENT_SECRET: "" }) +
+  "window.__NUVIO_ENV__.BROWSER_SERVER = true;\n" +
+  "window.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__ = " +
+  Boolean(verifySession) +
+  ";\n";
 
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
@@ -30,266 +38,144 @@ const mimeTypes = {
   ".jpeg": "image/jpeg",
   ".svg": "image/svg+xml",
   ".txt": "text/plain; charset=utf-8",
+  ".wasm": "application/wasm",
   ".webp": "image/webp",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".xml": "application/xml; charset=utf-8"
 };
 
-function getContentType(filePath) {
-  return mimeTypes[path.extname(filePath).toLowerCase()] || "application/octet-stream";
-}
-
-function getLanUrls() {
-  const interfaces = os.networkInterfaces();
-  const urls = [];
-  for (const entries of Object.values(interfaces)) {
-    for (const entry of entries || []) {
-      if (!entry || entry.family !== "IPv4" || entry.internal) {
-        continue;
-      }
-      urls.push(`http://${entry.address}:${port}/`);
+async function handleServiceRequest(request, response, pathname) {
+  const origin = request.headers.origin;
+  if (
+    !origin ||
+    !URL.canParse(origin) ||
+    new URL(origin).host !== request.headers.host ||
+    !request.headers["content-type"]?.startsWith("application/json")
+  ) {
+    response.writeHead(403).end();
+    return;
+  }
+  const token = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+  const userId = token && verifySession && (await verifySession(token));
+  if (!userId) {
+    response.writeHead(403).end();
+    return;
+  }
+  const disconnect = new AbortController();
+  response.once("close", () => disconnect.abort());
+  const signal = AbortSignal.any([disconnect.signal, AbortSignal.timeout(60000)]);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 2 * 1024 * 1024) {
+      response.writeHead(413).end();
+      return;
     }
+    chunks.push(chunk);
   }
-  return Array.from(new Set(urls)).sort();
-}
-
-function resolveRequestPath(urlPathname) {
-  let pathname;
-  try {
-    pathname = decodeURIComponent(String(urlPathname || "/"));
-  } catch (_) {
-    return null;
+  const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    response.writeHead(400).end();
+    return;
   }
-  if (pathname === "/") {
-    pathname = "/index.html";
-  }
-  const normalized = path.normalize(pathname).replace(/^(\.\.[/\\])+/, "");
-  const segments = normalized.split(/[\\/]+/).filter(Boolean);
-  if (segments.some((segment) => segment.startsWith("."))) {
-    return null;
-  }
-  const resolved = path.resolve(rootDir, normalized.replace(/^[\\/]+/, ""));
-  if (resolved !== rootDir && !resolved.startsWith(rootDir + path.sep)) {
-    return null;
-  }
-  return resolved;
-}
-
-function resolveDistPathForRootFile(rootFilePath) {
-  const relativePath = path.relative(rootDir, rootFilePath);
-  if (!relativePath || relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
-    return "";
-  }
-  return path.join(distDir, relativePath);
-}
-
-async function resolveRequestFile(pathname) {
-  const rootPath = resolveRequestPath(pathname);
-  if (!rootPath) {
-    return { invalid: true, filePath: "", fileStat: null };
-  }
-  const rootStat = await stat(rootPath).catch(() => null);
-  const distPath = resolveDistPathForRootFile(rootPath);
-  const distStat = distPath ? await stat(distPath).catch(() => null) : null;
-  if (distStat?.isFile()) {
-    return { filePath: distPath, fileStat: distStat };
-  }
-
-  return { filePath: rootPath, fileStat: rootStat };
-}
-
-function requestLocalMediaPath(
-  portNumber,
-  requestPath,
-  { method = "GET", timeoutMs = mediaProbeTimeoutMs } = {}
-) {
-  return new Promise((resolve, reject) => {
-    const req = http.request(
-      {
-        host: "127.0.0.1",
-        port: portNumber,
-        path: requestPath,
-        method
-      },
-      (res) => {
-        const chunks = [];
-        res.on("data", (chunk) => chunks.push(chunk));
-        res.on("end", () => {
-          resolve({
-            port: portNumber,
-            statusCode: res.statusCode || 0,
-            headers: res.headers || {},
-            body: Buffer.concat(chunks)
-          });
-        });
-      }
-    );
-    req.setTimeout(timeoutMs, () => {
-      req.destroy(new Error(`Local media request timed out after ${timeoutMs}ms`));
-    });
-    req.on("error", reject);
-    req.end();
-  });
-}
-
-async function findLocalMediaServerPort() {
-  const candidates = Array.from(new Set([cachedMediaServerPort, ...mediaServerPorts]));
-  for (const candidatePort of candidates) {
-    try {
-      const result = await requestLocalMediaPath(candidatePort, "/settings", {
-        timeoutMs: mediaProbeTimeoutMs
-      });
-      if (result.statusCode >= 200 && result.statusCode < 500) {
-        cachedMediaServerPort = candidatePort;
-        return candidatePort;
-      }
-    } catch (_) {
-      // Try the next local media server port.
-    }
-  }
-  return null;
-}
-
-async function ensureLocalMediaRuntime() {
-  if (process.env.NUVIO_DISABLE_MEDIA_RUNTIME === "1") {
-    return null;
-  }
-  const existingPort = await findLocalMediaServerPort();
-  if (existingPort) {
-    return existingPort;
-  }
-  mediaRuntimeProcess = spawn(process.execPath, [mediaRuntimePath], {
-    cwd: rootDir,
-    stdio: ["ignore", "inherit", "inherit"]
-  });
-  mediaRuntimeProcess.on("exit", (code, signal) => {
-    mediaRuntimeProcess = null;
-    if (code || signal) {
-      console.warn(`Local media runtime exited (${signal || code}).`);
-    }
-  });
-
-  const deadline = Date.now() + 3000;
-  while (Date.now() < deadline) {
-    const portNumber = await findLocalMediaServerPort();
-    if (portNumber) {
-      return portNumber;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  return null;
-}
-
-async function proxyLocalMediaRequest(request, response, pathname) {
-  const mediaPort = await findLocalMediaServerPort();
-  if (!mediaPort) {
-    response.writeHead(503, {
-      "Cache-Control": "no-store",
-      "Content-Type": "application/json; charset=utf-8"
-    });
-    response.end(JSON.stringify({ error: "Local media server unavailable" }));
-    return true;
-  }
-
-  const proxied = await requestLocalMediaPath(mediaPort, pathname, {
-    method: request.method || "GET",
-    timeoutMs: 6000
-  });
-  response.writeHead(proxied.statusCode || 502, {
-    "Cache-Control": "no-store",
-    "Content-Type": proxied.headers["content-type"] || "application/json; charset=utf-8"
-  });
-  response.end(proxied.body);
-  return true;
+  const result =
+    pathname === "/api/playback"
+      ? openPlayback(data, userId)
+      : pathname === "/api/plugin/health"
+        ? pluginHealth
+        : await fetchPluginResource(data, signal);
+  response.writeHead(200, { "Content-Type": mimeTypes[".json"] });
+  response.end(JSON.stringify(result));
 }
 
 const server = http.createServer(async (request, response) => {
+  response.setHeader("Cache-Control", "no-store");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.setHeader("Referrer-Policy", "same-origin");
   try {
-    const requestUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
-    if (requestUrl.pathname === "/nuvio.env.js") {
-      const { env } = await readEnvProperties({ rootDir });
-      response.writeHead(200, {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/javascript; charset=utf-8"
-      });
-      response.end(buildRuntimeEnvScript(env));
+    const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    if (
+      pathname === "/api/plugin/health" ||
+      pathname === "/api/plugin/fetch" ||
+      pathname === "/api/playback"
+    ) {
+      if (request.method !== "POST") {
+        response.writeHead(405, { Allow: "POST" }).end();
+        return;
+      }
+      await handleServiceRequest(request, response, pathname);
       return;
     }
-
-    if (requestUrl.pathname === "/settings" || requestUrl.pathname.startsWith("/tracks/")) {
-      await proxyLocalMediaRequest(
-        request,
-        response,
-        `${requestUrl.pathname}${requestUrl.search || ""}`
+    if (!["GET", "HEAD"].includes(request.method)) {
+      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+    if (/^\/api\/playback\/[\w-]{32}\/\d+$/.test(pathname)) {
+      await servePlayback(request, response, pathname);
+      return;
+    }
+    const file = pathname === "/" ? "index.html" : pathname.slice(1);
+    if (
+      /[\\:\0]/.test(file) ||
+      file
+        .split("/")
+        .some((segment) => !segment || segment.startsWith(".") || /[. ]$/.test(segment))
+    ) {
+      response.writeHead(400).end();
+      return;
+    }
+    if (file.toLowerCase() === "nuvio.env.js") {
+      response.writeHead(200, { "Content-Type": mimeTypes[".js"] });
+      response.end(runtime);
+      return;
+    }
+    if (file === "sw.js") {
+      response.writeHead(200, { "Content-Type": mimeTypes[".js"] });
+      response.end(
+        'self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", e => e.waitUntil(self.registration.unregister()));'
       );
       return;
     }
-
-    let { invalid, filePath, fileStat } = await resolveRequestFile(requestUrl.pathname);
-
-    if (invalid) {
-      response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
-      response.end("Bad request");
+    const filePath = path.join(distDir, file);
+    const info = await stat(filePath).catch(() => null);
+    if (!info?.isFile()) {
+      response.writeHead(404).end();
       return;
     }
-
-    if (fileStat?.isDirectory()) {
-      filePath = path.join(filePath, "index.html");
-      fileStat = await stat(filePath).catch(() => null);
-    }
-
-    if (!fileStat?.isFile()) {
-      response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      response.end("Not found");
-      return;
-    }
-
-    const fileContents = await readFile(filePath);
     response.writeHead(200, {
-      "Cache-Control": "no-store",
-      "Content-Type": getContentType(filePath)
+      "Content-Type": mimeTypes[path.extname(file).toLowerCase()] || "application/octet-stream",
+      "Content-Length": info.size
     });
-    response.end(fileContents);
+    if (request.method === "HEAD") response.end();
+    else await pipeline(createReadStream(filePath), response);
   } catch (error) {
-    response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-    response.end(`Server error: ${error?.message || error}`);
+    if (response.destroyed) return;
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
+    const status =
+      error.statusCode ||
+      (error instanceof URIError || error instanceof SyntaxError || error.code === "ERR_INVALID_URL"
+        ? 400
+        : 502);
+    response.writeHead(status).end();
   }
 });
 
-await ensureLocalMediaRuntime();
-
-server.listen(port, host, async () => {
-  const localHost = host === "0.0.0.0" ? "127.0.0.1" : host;
-  const mediaPort = await findLocalMediaServerPort();
-  console.log(`Serving Nuvio TV from ${rootDir}`);
-  console.log(`Local URL: http://${localHost}:${port}/`);
-  for (const lanUrl of getLanUrls()) {
-    console.log(`LAN URL: ${lanUrl}`);
-  }
-  console.log(
-    mediaPort
-      ? `Local media tracks endpoint: http://${localHost}:${port}/tracks/<media-url> -> 127.0.0.1:${mediaPort}`
-      : "Local media tracks endpoint unavailable. Install/enable the media runtime to inspect internal tracks."
-  );
-  console.log(
-    "Use one of the URLs above if you want to test the app over http(s) during development."
-  );
-});
-
-function stopMediaRuntime() {
-  if (!mediaRuntimeProcess) {
-    return;
-  }
-  mediaRuntimeProcess.kill("SIGTERM");
-  mediaRuntimeProcess = null;
+try {
+  await access(path.join(distDir, "index.html"));
+  await access(path.join(distDir, "app.bundle.js"));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+  const { runBuild } = await import("./build.mjs");
+  await runBuild();
 }
 
-process.on("SIGINT", () => {
-  stopMediaRuntime();
-  process.exit(0);
-});
-process.on("SIGTERM", () => {
-  stopMediaRuntime();
-  process.exit(0);
+server.listen(port, host, () => {
+  console.log(`Serving Nuvio TV at http://${host}:${server.address().port}/`);
+  if (!verifySession)
+    console.warn("Configure local.properties to enable account and plugin services.");
 });
