@@ -1,3 +1,4 @@
+import { containsPrivatePlaybackUrl } from "../../../core/player/playbackUrlCredentials.js";
 import { I18n } from "../../../i18n/index.js";
 
 import { t, cleanDisplayText } from "./playerScreenHelpers-02-language-code-aliases.js";
@@ -129,6 +130,7 @@ export function interpolatePostPlayRect(from = {}, to = {}, progress = 1) {
 export const POST_PLAY_LONG_PRESS_DELAY_MS = 500;
 
 export function cleanPlaybackDiagnosticValue(value, maxLength = 320) {
+  if (containsPrivatePlaybackUrl(value)) return "";
   const text = String(value ?? "")
     .replace(/\s+/g, " ")
     .trim();

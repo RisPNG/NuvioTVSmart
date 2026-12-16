@@ -33,15 +33,22 @@ test("Advanced mode keeps the full playback page", () => {
 
 test("Essential page keeps its own heading and shows language names", async () => {
   const actions = await load("./settingsScreenPlaybackActions-02.js");
-  const register = new Function("internals", `${actions}\nreturn registerPlaybackActionsPart02;`)({
-    t: (key) => key,
-    escapeHtml: String,
-    TizenCapabilities: { isP2pUnsupported: () => false },
-    PlayerSettingsStore: { get: () => ({}) },
-    labelForPlaybackLanguage: (code) => `audio ${code}`,
-    labelForSubtitlePlaybackLanguage: (code) => `subtitle ${code}`,
-    normalizeSelectableSubtitleLanguageCode: String
-  });
+  const register = new Function(
+    "internals",
+    "renderPlaybackP2pBody",
+    `${actions}\nreturn registerPlaybackActionsPart02;`
+  )(
+    {
+      t: (key) => key,
+      escapeHtml: String,
+      TizenCapabilities: { isP2pUnsupported: () => false },
+      PlayerSettingsStore: { get: () => ({}) },
+      labelForPlaybackLanguage: (code) => `audio ${code}`,
+      labelForSubtitlePlaybackLanguage: (code) => `subtitle ${code}`,
+      normalizeSelectableSubtitleLanguageCode: String
+    },
+    () => ""
+  );
   const headers = [];
   const values = {};
   const titles = [];

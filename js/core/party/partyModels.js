@@ -1,3 +1,5 @@
+import { containsPrivatePlaybackUrl } from "../player/playbackUrlCredentials.js";
+
 // Watch party data model, mirroring Android core/party/PartyModels.kt.
 // Wire objects keep the server's snake_case field names.
 
@@ -75,7 +77,7 @@ export function mediaKeyOf(media) {
 }
 
 export function isShareableStreamUrl(url) {
-  return SHAREABLE_URL.test(String(url ?? ""));
+  return SHAREABLE_URL.test(String(url ?? "")) && !containsPrivatePlaybackUrl(url);
 }
 
 export function partyErrorOf(code) {
