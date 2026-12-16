@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import { canResolveMediaServerStream } from "../../../data/mediaserver/mediaServerRepository.js";
+import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 import * as internals from "./playerScreenContext.js";
 
 export function createPlayerScreenMethods72() {
@@ -108,7 +109,8 @@ export function createPlayerScreenMethods72() {
             canResolveMediaServerStream(stream) ||
             DirectDebridResolver.canResolveStream(stream, resolveContext) ||
             WebOsEngineFsResolver.canResolveStream(stream) ||
-            TizenStreamingServerResolver.canResolveStream(stream)
+            TizenStreamingServerResolver.canResolveStream(stream) ||
+            BrowserTorrentResolver.canResolveStream(stream)
           )
         )
         .map((stream) => {
@@ -191,7 +193,9 @@ export function createPlayerScreenMethods72() {
           if (
             !stream.url &&
             !stream.externalUrl &&
-            (WebOsEngineFsResolver.canResolveStream(stream) || TizenStreamingServerResolver.canResolveStream(stream))
+            (WebOsEngineFsResolver.canResolveStream(stream) ||
+              TizenStreamingServerResolver.canResolveStream(stream) ||
+              BrowserTorrentResolver.canResolveStream(stream))
           ) {
             score += 4;
           }

@@ -7,7 +7,14 @@ import { fileURLToPath } from "node:url";
 import { buildRuntimeEnvScript, readEnvProperties } from "./envProperties.mjs";
 import { createNuvioSessionVerifier } from "../services/browser/accountAuth.mjs";
 import { fetchPluginResource, pluginHealth } from "../services/browser/pluginFetch.mjs";
-import { openPlayback, servePlayback } from "../services/browser/playback.mjs";
+import {
+  closePlayback,
+  openPlayback,
+  servePlayback,
+  shutdownPlayback
+} from "../services/browser/playback.mjs";
+import { createTorrentBridge } from "../services/browser/torrent.mjs";
+import { inspectMediaRuntime } from "../services/browser/transcode.mjs";
 
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
 const distDir = path.join(rootDir, "dist");
@@ -18,9 +25,26 @@ const verifySession = createNuvioSessionVerifier({
   supabaseUrl: env.NUVIO_SUPABASE_URL,
   anonKey: env.NUVIO_SUPABASE_ANON_KEY
 });
+const media = await inspectMediaRuntime();
+const torrentsEnabled =
+  Boolean(verifySession) && !/^(false|0)$/i.test(process.env.TORRENT_ENABLED || "");
+const torrent = createTorrentBridge({
+  verifySession,
+  enabled: torrentsEnabled,
+  maxActiveTorrents: Number(process.env.TORRENT_MAX_ACTIVE) || 2,
+  maxCacheBytes: Number(process.env.TORRENT_CACHE_BYTES) || 8 * 1024 ** 3,
+  maxFileBytes: Number(process.env.TORRENT_MAX_FILE_BYTES) || 4 * 1024 ** 3,
+  metadataTimeoutMs: Number(process.env.TORRENT_METADATA_TIMEOUT_MS) || 30000
+});
 const runtime =
   buildRuntimeEnvScript({ ...env, TRAKT_CLIENT_SECRET: "" }) +
   "window.__NUVIO_ENV__.BROWSER_SERVER = true;\n" +
+  "window.__NUVIO_ENV__.TORRENT_ENDPOINT = " +
+  JSON.stringify(torrentsEnabled ? "/api/torrent" : "") +
+  ";\n" +
+  "window.__NUVIO_ENV__.MEDIA = " +
+  JSON.stringify(media) +
+  ";\n" +
   "window.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__ = " +
   Boolean(verifySession) +
   ";\n";
@@ -80,12 +104,28 @@ async function handleServiceRequest(request, response, pathname) {
     response.writeHead(400).end();
     return;
   }
-  const result =
-    pathname === "/api/playback"
-      ? openPlayback(data, userId)
-      : pathname === "/api/plugin/health"
-        ? pluginHealth
-        : await fetchPluginResource(data, signal);
+  let result;
+  if (pathname === "/api/playback/close") {
+    await closePlayback(data.id, userId);
+    response.writeHead(204).end();
+    return;
+  }
+  if (pathname === "/api/playback") {
+    const source = new URL(data.url);
+    const torrentSource =
+      source.pathname.startsWith("/api/torrent/") && source.host === request.headers.host
+        ? torrent.resolveSourceUrl(source.href, request)
+        : null;
+    result = await openPlayback(data, userId, {
+      runtime: media,
+      port: request.socket.localPort,
+      signal,
+      torrentSource
+    });
+  } else {
+    result =
+      pathname === "/api/plugin/health" ? pluginHealth : await fetchPluginResource(data, signal);
+  }
   response.writeHead(200, { "Content-Type": mimeTypes[".json"] });
   response.end(JSON.stringify(result));
 }
@@ -95,11 +135,17 @@ const server = http.createServer(async (request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Referrer-Policy", "same-origin");
   try {
-    const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    const rawPath = new URL(request.url, "http://localhost").pathname;
+    if (rawPath.startsWith("/api/torrent/")) {
+      await torrent.handleRequest(request, response);
+      return;
+    }
+    const pathname = decodeURIComponent(rawPath);
     if (
       pathname === "/api/plugin/health" ||
       pathname === "/api/plugin/fetch" ||
-      pathname === "/api/playback"
+      pathname === "/api/playback" ||
+      pathname === "/api/playback/close"
     ) {
       if (request.method !== "POST") {
         response.writeHead(405, { Allow: "POST" }).end();
@@ -112,7 +158,7 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(405, { Allow: "GET, HEAD" }).end();
       return;
     }
-    if (/^\/api\/playback\/[\w-]{32}\/\d+$/.test(pathname)) {
+    if (/^\/api\/playback\/[\w-]{32}\/\d+(?:\/[\w.-]+)?$/.test(pathname)) {
       await servePlayback(request, response, pathname);
       return;
     }
@@ -158,6 +204,7 @@ const server = http.createServer(async (request, response) => {
     }
     const status =
       error.statusCode ||
+      error.status ||
       (error instanceof URIError || error instanceof SyntaxError || error.code === "ERR_INVALID_URL"
         ? 400
         : 502);
@@ -176,6 +223,15 @@ try {
 
 server.listen(port, host, () => {
   console.log(`Serving Nuvio TV at http://${host}:${server.address().port}/`);
+  if (!media) console.warn("FFmpeg and FFprobe are required to convert incompatible media.");
   if (!verifySession)
     console.warn("Configure local.properties to enable account and plugin services.");
 });
+
+for (const event of ["SIGINT", "SIGTERM"]) {
+  process.once(event, async () => {
+    server.close();
+    server.closeAllConnections();
+    await Promise.all([shutdownPlayback(), torrent.close()]);
+  });
+}
