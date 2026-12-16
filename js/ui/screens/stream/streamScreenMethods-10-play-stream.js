@@ -8,6 +8,7 @@ import {
   shouldAskToStartSimklRewatch
 } from "../../../data/repository/simklRewatchMode.js";
 import { SimklRewatchMode, TraktSettingsStore } from "../../../data/local/traktSettingsStore.js";
+import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
 
@@ -46,7 +47,9 @@ export function createStreamScreenMethods10() {
       if (DirectDebridResolver.canResolveStream(stream, resolveContext)) {
         return false;
       }
-      return Boolean(WebOsEngineFsResolver.supportsP2p() || TizenStreamingServerResolver.supportsP2p());
+      return Boolean(
+        WebOsEngineFsResolver.supportsP2p() || TizenStreamingServerResolver.supportsP2p() || BrowserTorrentResolver.supportsP2p()
+      );
     },
     openP2pConsentDialog(streamId, options = {}) {
       if (this.p2pConsentDialog) {
@@ -64,7 +67,7 @@ export function createStreamScreenMethods10() {
         content: () => {
           bodyEl = document.createElement("div");
           bodyEl.className = "stream-p2p-consent-body";
-          bodyEl.textContent = t("p2p_consent_body");
+          bodyEl.textContent = t(BrowserTorrentResolver.supportsP2p() ? "p2p_consent_browser_body" : "p2p_consent_body");
           return bodyEl;
         },
         onKey: (key) => {

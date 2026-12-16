@@ -1,4 +1,5 @@
 import { PlayerController } from "../../../core/player/playerController.js";
+import { containsPrivatePlaybackUrl } from "../../../core/player/playbackUrlCredentials.js";
 
 import {
   audioTrackLabelConflictsWithCodec,
@@ -345,6 +346,7 @@ export function interpolatePostPlayRect(from = {}, to = {}, progress = 1) {
 export const POST_PLAY_LONG_PRESS_DELAY_MS = 500;
 
 export function cleanPlaybackDiagnosticValue(value, maxLength = 320) {
+  if (containsPrivatePlaybackUrl(value)) return "";
   const text = String(value ?? "")
     .replace(/\s+/g, " ")
     .trim();
