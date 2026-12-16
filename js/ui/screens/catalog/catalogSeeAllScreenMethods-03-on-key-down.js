@@ -52,6 +52,8 @@ export function createCatalogSeeAllScreenMethods03() {
     cleanup() {
       this.loadToken = (this.loadToken || 0) + 1;
       this.cancelPendingPosterHold();
+      this.posterPointers?.abort();
+      this.posterPointers = null;
       this.posterOptionsController?.destroy?.({ restoreFocus: false });
       this.posterOptionsController = null;
       this.posterOptionsFocusKey = "";
