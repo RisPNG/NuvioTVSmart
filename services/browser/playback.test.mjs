@@ -94,16 +94,19 @@ test("a seek can start while a long transfer is still open and idle expiry start
   assert.equal((await fetch(url)).status, 404);
 });
 
-test("refreshing a live playlist retires older segments without breaking the current window", async (t) => {
-  const { url } = openPlayback({ url: "https://live.test/channel.m3u8" }, "live");
+test("refreshing a nested live playlist retires older segments without losing the active playlist", async (t) => {
+  const { url } = openPlayback({ url: "https://live.test/master.m3u8" }, "live");
   let seq = 0;
   const server = createServer((req, res) =>
     servePlayback(req, res, req.url, async (url) => {
-      const playlist = url.endsWith(".m3u8");
-      const body = playlist
-        ? "#EXTM3U\n" +
-          Array.from({ length: 4096 }, () => "#EXTINF:4,\n" + ++seq + ".ts").join("\n")
-        : new URL(url).pathname;
+      let body = new URL(url).pathname;
+      if (url.endsWith("master.m3u8")) {
+        body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nchannel.m3u8";
+      } else if (url.endsWith("channel.m3u8")) {
+        body =
+          "#EXTM3U\n" +
+          Array.from({ length: 4096 }, () => "#EXTINF:4,\n" + ++seq + ".ts").join("\n");
+      }
       return Object.assign(Readable.from([Buffer.from(body)]), {
         url,
         headers: {},
@@ -115,9 +118,13 @@ test("refreshing a live playlist retires older segments without breaking the cur
   await once(server, "listening");
   t.after(() => server.close());
   const base = "http://127.0.0.1:" + server.address().port;
+  const master = await (await fetch(base + url)).text();
+  const playlist = master.trim().split("\n").at(-1);
   const segments = [];
   for (let i = 0; i < 5; i++) {
-    const text = await (await fetch(base + url)).text();
+    const response = await fetch(base + playlist);
+    assert.equal(response.status, 200);
+    const text = await response.text();
     segments.push(text.trim().split("\n").at(-1));
   }
   assert.equal((await fetch(base + segments[0])).status, 404);
