@@ -1186,7 +1186,7 @@ async function runBuild() {
 const isMainModule =
   Boolean(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
 
-export { findBalancedMathCall, toLegacyLengthValue };
+export { findBalancedMathCall, runBuild, toLegacyLengthValue };
 
 if (isMainModule) {
   runBuild();

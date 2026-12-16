@@ -11,12 +11,18 @@ export function createAuthQrSignInScreenMethods02() {
     QrCodeGenerator,
     GUEST_QR_BYPASS_KEY,
     escapeHtml,
+    focusNode,
     formatDuration,
     parseQrExpiration
   } = internals;
 
   return {
     bindControls() {
+      if (Platform.isBrowser()) {
+        this.container.querySelector(".qr-layout")?.addEventListener("focusin", (event) => {
+          if (event.target.matches(".focusable:not(.focused)")) focusNode(event.target);
+        });
+      }
       const serverMenuButton = this.container.querySelector("[data-action='server-menu']");
       serverMenuButton?.addEventListener("click", () => this.toggleServerMenu());
 
@@ -38,22 +44,22 @@ export function createAuthQrSignInScreenMethods02() {
       this.container.querySelector("[data-action='connect-custom']")?.addEventListener("click", () => this.openServerConnection("input"));
       this.container.querySelector("[data-action='login-qr']")?.addEventListener("click", () => this.toggleLoginMode(false));
       this.container.querySelector("[data-action='login-email']")?.addEventListener("click", () => this.toggleLoginMode(true));
-      this.container.querySelector("[data-action='email-submit']")?.addEventListener("click", () => void this.submitEmailLogin());
       this.container.querySelector("[data-action='cancel-signout']")?.addEventListener("click", () => this.dismissSignOutConfirmation());
       this.container.querySelector("[data-action='confirm-signout']")?.addEventListener("click", () => void this.handleSignOut());
       this.container.querySelector("[data-action='terms']")?.addEventListener("click", () => {
         window.open?.("https://nuvio.tv/terms", "_blank");
       });
 
-      const emailInput = this.container.querySelector("#auth-email-input");
-      const passwordInput = this.container.querySelector("#auth-password-input");
-      emailInput?.addEventListener("input", (event) => {
-        this.email = String(event.target?.value || "");
-        this.emailError = "";
-        this.updateEmailError();
+      const form = this.container.querySelector("#auth-email-form");
+      if (!form) return;
+      if (this.password) form.elements.password.value = this.password;
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void this.submitEmailLogin();
       });
-      passwordInput?.addEventListener("input", (event) => {
-        this.password = String(event.target?.value || "");
+      form.addEventListener("input", () => {
+        this.email = form.elements.email.value;
+        this.password = form.elements.password.value;
         this.emailError = "";
         this.updateEmailError();
       });

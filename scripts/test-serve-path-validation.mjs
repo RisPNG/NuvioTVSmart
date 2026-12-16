@@ -35,15 +35,14 @@ function rawGet(port, rawPath) {
   });
 }
 
-test("scripts/serve.mjs rejects malformed percent-encoding and dotfiles with HTTP 400", async () => {
+test("the server serves the built app and keeps project files and unauthenticated services private", async () => {
   const port = await allocateFreePort();
   const child = spawn(process.execPath, [path.join(rootDir, "scripts", "serve.mjs")], {
     cwd: rootDir,
     env: {
       ...process.env,
       HOST: "127.0.0.1",
-      PORT: String(port),
-      NUVIO_DISABLE_MEDIA_RUNTIME: "1"
+      PORT: String(port)
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -54,7 +53,7 @@ test("scripts/serve.mjs rejects malformed percent-encoding and dotfiles with HTT
       let stderr = "";
       const timer = setTimeout(() => {
         reject(new Error(`serve.mjs startup timed out. stdout=${stdout} stderr=${stderr}`));
-      }, 8000);
+      }, 120000);
       child.stdout.on("data", (chunk) => {
         stdout += String(chunk);
         if (stdout.includes("Serving Nuvio TV")) {
@@ -71,11 +70,28 @@ test("scripts/serve.mjs rejects malformed percent-encoding and dotfiles with HTT
       });
     });
 
+    const home = await rawGet(port, "/");
+    assert.equal(home.statusCode, 200);
+    assert.match(home.body, /boot-guard\.js/);
     const malformed = await rawGet(port, "/%E0%A4%A");
     assert.equal(malformed.statusCode, 400, "Malformed percent-encoding must return 400");
 
     const dotfile = await rawGet(port, "/.gitignore");
     assert.equal(dotfile.statusCode, 400, "Dotfile paths must return 400");
+    for (const path of ["/local.properties", "/package.json", "/scripts/serve.mjs", "/README.md"]) {
+      assert.equal((await rawGet(port, path)).statusCode, 404, path);
+    }
+    assert.equal((await rawGet(port, "/%2e%2e%5clocal.properties")).statusCode, 400);
+    assert.equal((await rawGet(port, "/api/plugin/fetch")).statusCode, 405);
+    const base = `http://127.0.0.1:${port}`;
+    for (const path of ["/api/plugin/fetch", "/api/playback"]) {
+      const denied = await fetch(base + path, {
+        method: "POST",
+        headers: { Origin: base, "Content-Type": "application/json" },
+        body: "{}"
+      });
+      assert.equal(denied.status, 403);
+    }
   } finally {
     child.kill();
     await new Promise((resolve) => {

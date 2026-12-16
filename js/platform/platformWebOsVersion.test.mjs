@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { PLUGIN_QUOTAS } from "../core/player/pluginProtocol.js";
 
 let importCounter = 0;
 
@@ -70,6 +71,7 @@ function loadPluginCapabilitySnapshot(PlatformMock, userAgent) {
     .replace(/^export /gm, "");
   return vm.runInNewContext(`${source}\n;({ getPluginCapabilitySnapshot })`, {
     Platform: PlatformMock,
+    PLUGIN_QUOTAS,
     TizenCapabilities: { get: () => ({}) },
     Worker: function MockWorker() {},
     WebAssembly: {},
