@@ -1,4 +1,5 @@
 import { observeProxyRedirects } from "./proxyRedirectObserver.js";
+import { BrowserPlaybackProxy, canUseBrowserService } from "../../platform/browserService.js";
 import { attachClearKeyMediaKeys, releaseClearKeyGuard } from "./clearKeyEme.js";
 import { normalizeClearKeys } from "../streams/clearKeys.js";
 import { describeSourceHost, isDirectMediaProbeResponse, resolveTizenDirectRedirect } from "../../platform/tizen/tizenRedirectResolver.js";
@@ -185,7 +186,13 @@ export function createPlayerControllerMethods18() {
         let tizenAvPlayFallbackForProxyUnavailable = false;
         const canUseTizenPlaybackProxy =
           Platform.isTizen() && (this.canUseAvPlay() || preferredEngine === "hls.js" || preferredEngine === "native-hls");
-        const playbackProxy = canUseTizenPlaybackProxy ? TizenPlaybackProxy : Platform.isWebOS() ? WebOsPlaybackProxy : null;
+        const playbackProxy = canUseTizenPlaybackProxy
+          ? TizenPlaybackProxy
+          : Platform.isWebOS()
+            ? WebOsPlaybackProxy
+            : Platform.isBrowser() && canUseBrowserService() && !this.isLikelyDashMimeType(sourceType)
+              ? BrowserPlaybackProxy
+              : null;
         const isTizenAvPlayVod =
           Platform.isTizen() &&
           preferredEngine === this.getPlatformAvplayEngineName() &&
@@ -199,10 +206,8 @@ export function createPlayerControllerMethods18() {
         //   webOS <video>): play directly when the CDN serves the media without
         //   them. Adaptive manifests keep the proxy because their segments may
         //   still need the headers.
-        const proxyRequired =
-          playbackProxy === TizenPlaybackProxy
-            ? TizenPlaybackProxy.requiresProxy(requestedUrl, requestHeaders, { playbackEngine: preferredEngine })
-            : Boolean(playbackProxy?.requiresProxy(requestedUrl, requestHeaders));
+        const proxyOptions = { playbackEngine: preferredEngine, hls: this.isLikelyHlsMimeType(sourceType) };
+        const proxyRequired = Boolean(playbackProxy?.requiresProxy(requestedUrl, requestHeaders, proxyOptions));
         const headersNeedProxy =
           playbackProxy === TizenPlaybackProxy
             ? TizenPlaybackProxy.requiresProxy(requestedUrl, requestHeaders, {
@@ -247,12 +252,10 @@ export function createPlayerControllerMethods18() {
           playbackUrl = directResolution.url;
           this.currentPlaybackUrl = playbackUrl;
         } else if (playbackProxy) {
-          const proxyResult = Platform.isTizen()
-            ? await playbackProxy.resolve(requestedUrl, requestHeaders, {
-                playbackEngine: preferredEngine,
-                forceProxy: forceTizenLocalProxy
-              })
-            : await playbackProxy.resolve(requestedUrl, requestHeaders);
+          const proxyResult = await playbackProxy.resolve(requestedUrl, requestHeaders, {
+            ...proxyOptions,
+            forceProxy: forceTizenLocalProxy
+          });
           if (!this.isPlaybackRequestActive(playToken, requestedUrl)) {
             return;
           }
@@ -283,7 +286,10 @@ export function createPlayerControllerMethods18() {
             }
           }
           playbackUrl = String(proxyResult?.url || requestedUrl).trim() || requestedUrl;
-          if (proxyResult?.proxied) {
+          if (proxyResult?.proxied && playbackProxy === BrowserPlaybackProxy) {
+            this.currentPlaybackUrl = playbackUrl;
+            requestHeaders = {};
+          } else if (proxyResult?.proxied) {
             routedThroughLocalProxy = true;
             this.currentPlaybackUrl = playbackUrl;
             this.cancelProxyRedirectObservation = observeProxyRedirects(this, {
@@ -397,7 +403,7 @@ export function createPlayerControllerMethods18() {
         } catch (_) {
           // ignore logging errors
         }
-        // Tizen/webOS may replace the requested source with a local proxy URL.
+        // The playback proxy may replace the requested source with a local URL.
         // Keep failover attempts keyed by the stable source URL because PlayerScreen
         // asks for alternatives using the original stream URL.
         this.rememberPlaybackEngineAttempt(requestedUrl, preferredEngine, {

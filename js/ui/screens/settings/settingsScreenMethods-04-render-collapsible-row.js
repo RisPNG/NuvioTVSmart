@@ -1,7 +1,9 @@
 import * as internals from "./settingsScreenContext.js";
+import { supportsEmailPasswordAuth } from "../../../core/server/serverConfiguration.js";
+import { ServerConfigurationStore } from "../../../data/local/serverConfigurationStore.js";
 
 export function createSettingsScreenMethods04() {
-  const { Router, AuthManager, renderLoadingIndicator, SECTION_META, ROW_ICONS, t, escapeHtml, iconSvg } = internals;
+  const { Router, AuthManager, Platform, renderLoadingIndicator, SECTION_META, ROW_ICONS, t, escapeHtml, iconSvg } = internals;
 
   return {
     renderCollapsibleRow({ focusKey, title, subtitle, expanded, leadingIcon = "", bodyHtml = "", classes = "" }) {
@@ -39,6 +41,7 @@ export function createSettingsScreenMethods04() {
     renderAccountSection(model) {
       const signedIn = model.authState === "authenticated";
       const loading = model.authState === "loading";
+      const emailLogin = supportsEmailPasswordAuth(ServerConfigurationStore.getActive(), Platform.isBrowser());
       this.actionMap.set("account:signin", () => Router.navigate("authQrSignIn"));
       this.actionMap.set("account:signout", () => {
         this.openOptionDialog({
@@ -87,8 +90,10 @@ export function createSettingsScreenMethods04() {
                 ${this.renderAccountActionButton({
                   focusKey: "account:signin",
                   icon: "vpn_key",
-                  title: t("account_signin_qr_title", {}, "Sign In with QR"),
-                  subtitle: t("account_signin_qr_subtitle", {}, "Scan a QR code and complete email login on your phone")
+                  title: emailLogin ? t("server_options_login_with_email") : t("account_signin_qr_title", {}, "Sign In with QR"),
+                  subtitle: emailLogin
+                    ? t("auth.email.instruction")
+                    : t("account_signin_qr_subtitle", {}, "Scan a QR code and complete email login on your phone")
                 })}
               `
                   : ""
