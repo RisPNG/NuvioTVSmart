@@ -4,6 +4,7 @@ import * as internals from "./playerScreenContext.js";
 export function createPlayerScreenMethods18() {
   const {
     PlayerController,
+    cleanPlaybackDiagnosticValue,
     isExpiredStreamUrl,
     LOADING_LOGO_FILL_TARGET_LERP,
     LOADING_LOGO_FILL_IDLE_STEP,
@@ -54,7 +55,7 @@ export function createPlayerScreenMethods18() {
         }
         const mediaErrorCode =
           typeof PlayerController.getLastPlaybackErrorCode === "function" ? Number(PlayerController.getLastPlaybackErrorCode() || 0) : 0;
-        const detail = String(error?.message || error?.name || error || "").trim();
+        const detail = cleanPlaybackDiagnosticValue(error?.message || error?.name || error);
         const candidate = sourceCandidate || this.getStreamCandidateByUrl(playbackUrl) || this.getCurrentStreamCandidate();
         if (this.tryServerPlaybackFallback?.(candidate)) return;
         this.markPlaybackSourceFailed(playbackUrl);
@@ -68,9 +69,8 @@ export function createPlayerScreenMethods18() {
             reason: "play-start"
           });
           console.warn("Playback failed to start", {
-            url: playbackUrl,
             mediaErrorCode,
-            error
+            detail
           });
           return;
         }
@@ -87,9 +87,8 @@ export function createPlayerScreenMethods18() {
         );
         this.renderSourcesPanel();
         console.warn("Playback failed after startup", {
-          url: playbackUrl,
           mediaErrorCode,
-          error
+          detail
         });
       });
     },
@@ -100,7 +99,7 @@ export function createPlayerScreenMethods18() {
         return compatibilityMessage;
       }
       const baseMessage = this.mediaErrorMessage(code, detail, streamCandidate);
-      const extra = String(detail || "").trim();
+      const extra = cleanPlaybackDiagnosticValue(detail);
       if (!extra || (code === 4 && this.isDebridPlaybackCandidate(streamCandidate))) {
         return `${baseMessage}.`;
       }

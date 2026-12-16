@@ -220,7 +220,6 @@ export function createPlayerScreenMethods38() {
             : null;
         if (targetEngine && !skipAutomaticPlaybackRecovery) {
           console.warn("Playback stalled; switching player engine", {
-            url: this.activePlaybackUrl,
             from: PlayerController.playbackEngine,
             to: targetEngine
           });
