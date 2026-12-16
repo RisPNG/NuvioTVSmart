@@ -295,8 +295,10 @@ export function createSettingsScreenMethods14() {
           }
         }
 
+        const horizonStyle =
+          String(this.model?.theme?.settingsUiStyle || "CLASSIC") === "HORIZON" ||
+          (Platform.isBrowser() && window.matchMedia("(max-width: 900px)").matches);
         if (this.focusZone === "nav") {
-          const horizonStyle = String(this.model?.theme?.settingsUiStyle || "CLASSIC") === "HORIZON";
           if (horizonStyle && code === 37) {
             this.moveNavFocus(this.navIndex - 1);
             return;
@@ -348,7 +350,7 @@ export function createSettingsScreenMethods14() {
         }
 
         if (this.focusZone === "content") {
-          if (code === 38 && String(this.model?.theme?.settingsUiStyle || "CLASSIC") === "HORIZON") {
+          if (code === 38 && horizonStyle) {
             if (!this.moveContent("up")) {
               this.syncNavFocusToActive();
               this.focusZone = "nav";

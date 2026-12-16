@@ -51,6 +51,7 @@ function createFolderDetailHarness() {
     {
       Router: { getCurrent: () => "folderDetail" },
       ScreenUtils: { show() {} },
+      I18n: { t: (_key, _params, { fallback }) => fallback },
       addonRepository: { getInstalledAddons: async () => [] },
       watchedItemsRepository: { getAll: async () => [] },
       watchedTitleStateRepository: {
