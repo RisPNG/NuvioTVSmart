@@ -361,9 +361,10 @@ export function createPlayerControllerMethods09() {
         this.refreshAvPlayTimeline();
         return Math.max(0, Number(this.avplayCurrentTimeMs || 0) / 1000);
       }
-      return Math.max(0, Number(this.video?.currentTime || 0));
+      return Math.max(0, Number(this.video?.currentTime || 0) + (this.browserConversion?.offset || 0));
     },
     getDurationSeconds() {
+      if (this.browserConversion?.duration) return this.browserConversion.duration;
       let durationSeconds = 0;
       if (this.isUsingAvPlay()) {
         this.refreshAvPlayTimeline();
@@ -414,7 +415,7 @@ export function createPlayerControllerMethods09() {
             startSeconds <= currentSeconds &&
             endSeconds >= currentSeconds
           ) {
-            return Math.max(0, Math.min(endSeconds, durationSeconds));
+            return Math.max(0, Math.min(endSeconds, durationSeconds)) + (this.browserConversion?.offset || 0);
           }
         }
       } catch (_) {

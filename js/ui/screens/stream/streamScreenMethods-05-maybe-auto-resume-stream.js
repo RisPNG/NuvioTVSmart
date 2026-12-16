@@ -1,4 +1,5 @@
 import { expectedEpisodeFilename } from "../../../core/streams/filenameEpisodeMatcher.js";
+import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 import { StreamLinkCacheStore, activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
 import { cachedStreamLinkCandidate } from "../../../core/streams/streamLinkReuse.js";
 /* eslint-disable no-unused-vars */
@@ -133,7 +134,8 @@ export function createStreamScreenMethods05() {
         !DirectDebridResolver.canResolveStream(candidate) &&
         !UsenetResolver?.canResolveStream?.(candidate) &&
         !WebOsEngineFsResolver.canResolveStream(candidate) &&
-        !TizenStreamingServerResolver.canResolveStream(candidate)
+        !TizenStreamingServerResolver.canResolveStream(candidate) &&
+        !BrowserTorrentResolver.canResolveStream(candidate)
       )
         return false;
       this.autoResumeAttempted = true;

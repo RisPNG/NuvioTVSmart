@@ -1,4 +1,5 @@
 import { newerServerResume } from "../../../data/mediaserver/mediaServerUserState.js";
+import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 import { WatchProgressStore } from "../../../data/local/watchProgressStore.js";
 import { MediaServerRepository, canResolveMediaServerStream } from "../../../data/mediaserver/mediaServerRepository.js";
 import { StreamLinkCacheStore } from "../../../data/local/streamLinkCacheStore.js";
@@ -62,6 +63,7 @@ export function createPlayerScreenMethods35() {
       if (!streamCandidate) {
         return;
       }
+      PlayerController.pendingBrowserTorrent?.abort();
       streamRepository.setLocalPluginSearchPaused(true);
       const forceEngineFsResolve = options?.forceEngineFsResolve === true;
       let targetUrl = forceEngineFsResolve ? "" : streamDirectPlaybackUrl(streamCandidate);
@@ -108,14 +110,16 @@ export function createPlayerScreenMethods35() {
         };
         const canUseEngineFs = WebOsEngineFsResolver.canResolveStream(streamCandidate);
         const canUseTizenP2p = TizenStreamingServerResolver.canResolveStream(streamCandidate);
+        const canUseBrowserP2p = BrowserTorrentResolver.canResolveStream(streamCandidate);
         const tizenP2pUnsupported = TizenStreamingServerResolver.isUnsupportedOnCurrentTizen(streamCandidate);
         const p2pEnabled = Boolean(TorrentSettingsStore.get().p2pEnabled);
         // canResolveStream already requires P2P to be enabled; keep the
         // enabled-state check separate so a disabled torrent reports why.
         const canResolveP2p =
-          (WebOsEngineFsResolver.supportsP2p() && DirectDebridResolver.isTorrentStream(streamCandidate)) ||
+          ((WebOsEngineFsResolver.supportsP2p() || BrowserTorrentResolver.supportsP2p()) &&
+            DirectDebridResolver.isTorrentStream(streamCandidate)) ||
           (TizenStreamingServerResolver.supportsP2p() && TizenStreamingServerResolver.isTorrentStream(streamCandidate));
-        const canUseP2p = p2pEnabled && (canUseEngineFs || canUseTizenP2p);
+        const canUseP2p = p2pEnabled && (canUseEngineFs || canUseTizenP2p || canUseBrowserP2p);
         let fallbackError = "";
         let resolveFailureStatus = "";
         let resolveFailureDetail = "";
@@ -226,10 +230,19 @@ export function createPlayerScreenMethods35() {
               });
             }
           }
-          const result = canUseEngineFs
-            ? await WebOsEngineFsResolver.resolve(streamCandidate, resolveContext)
-            : await TizenStreamingServerResolver.resolve(streamCandidate, resolveContext);
+          const browserTorrent = canUseBrowserP2p ? new AbortController() : null;
+          if (browserTorrent) PlayerController.pendingBrowserTorrent = browserTorrent;
+          const result = browserTorrent
+            ? await BrowserTorrentResolver.resolve(streamCandidate, { ...resolveContext, signal: browserTorrent.signal })
+            : canUseEngineFs
+              ? await WebOsEngineFsResolver.resolve(streamCandidate, resolveContext)
+              : await TizenStreamingServerResolver.resolve(streamCandidate, resolveContext);
+          if (browserTorrent) {
+            if (PlayerController.pendingBrowserTorrent === browserTorrent) PlayerController.pendingBrowserTorrent = null;
+            if (browserTorrent.signal.aborted || result.status === "aborted") return;
+          }
           if (!this.isActiveMountToken(mountToken)) {
+            browserTorrent?.abort();
             stopPreResolveEngineFsKeepAlive();
             const resolvedEngineFs = result?.stream?.engineFs || null;
             if (resolvedEngineFs?.infoHash) {
@@ -242,11 +255,15 @@ export function createPlayerScreenMethods35() {
           if (result.status === "superseded") return;
           if (result.status === "success" && result.stream?.url) {
             targetUrl = result.stream.url;
+            const autoSelected = browserTorrent && this.autoSelectedSourceKey === sourceFallbackKey(streamCandidate);
+            if (browserTorrent) options = { ...options, browserTorrent };
             Object.assign(streamCandidate, {
-              url: targetUrl,
+              // Browser lease URLs belong to the player, never to a reusable source.
+              url: browserTorrent ? null : targetUrl,
               externalUrl: null,
               infoHash: result.stream.infoHash || streamCandidate.infoHash,
               fileIdx: result.stream.fileIdx ?? streamCandidate.fileIdx,
+              sources: result.stream.sources || streamCandidate.sources,
               engineFs: result.stream.engineFs || streamCandidate.engineFs || null,
               tizenP2p: result.stream.tizenP2p || streamCandidate.tizenP2p || null,
               mimeType: result.stream.mimeType || streamCandidate.mimeType,
@@ -254,6 +271,7 @@ export function createPlayerScreenMethods35() {
               behaviorHints: result.stream.behaviorHints || streamCandidate.behaviorHints,
               raw: { ...(streamCandidate.raw || {}), ...(result.stream.raw || {}) }
             });
+            if (autoSelected) this.autoSelectedSourceKey = sourceFallbackKey(streamCandidate);
           } else {
             resolveFailureStatus = result?.status || "p2p-failed";
             resolveFailureDetail = result?.detail || result?.error || "";
@@ -593,7 +611,8 @@ export function createPlayerScreenMethods35() {
             this.refreshLoadingOverlayPresentation?.();
             this.syncLoadingOverlayStatus?.();
             let playable = { ...next };
-            if (!streamDirectPlaybackUrl(playable)) {
+            let url = streamDirectPlaybackUrl(playable);
+            if (!url && !BrowserTorrentResolver.canResolveStream(playable)) {
               if (!DirectDebridResolver.canResolveStream(playable, resolveContext)) {
                 continue;
               }
@@ -606,19 +625,22 @@ export function createPlayerScreenMethods35() {
                 continue;
               }
               playable = { ...playable, ...resolved.stream, externalUrl: null, debridResolved: true };
+              url = streamDirectPlaybackUrl(playable);
+              if (!url) continue;
             }
-            const url = String(streamDirectPlaybackUrl(playable) || "").trim();
-            if (!url || url === failedUrl) {
-              continue;
+            if (!url) {
+              this.currentStreamIndex = this.streamCandidates.indexOf(next);
+            } else {
+              if (url === failedUrl) continue;
+              this.streamCandidates = mergeStreamItems(this.streamCandidates, [playable]);
+              if (!this.streamCandidates.some((entry) => entry?.url === url)) {
+                this.streamCandidates = [...this.streamCandidates, playable];
+              }
+              triedKeys.add(`url:${url}`);
             }
             console.info(`Source failed to start, falling back to ${playable.name || playable.addonName}`);
-            this.streamCandidates = mergeStreamItems(this.streamCandidates, [playable]);
-            if (!this.streamCandidates.some((entry) => entry?.url === url)) {
-              this.streamCandidates = [...this.streamCandidates, playable];
-            }
             this.sourceFallbackInFlight = false;
             this.autoSelectedSourceKey = sourceFallbackKey(playable);
-            triedKeys.add(`url:${url}`);
             this.loadingTorrentStatus = "";
             await this.playStreamCandidate(playable, { preservePlaybackState: true, mountToken });
             return;

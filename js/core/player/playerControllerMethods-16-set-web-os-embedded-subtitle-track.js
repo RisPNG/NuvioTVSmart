@@ -232,7 +232,6 @@ export function createPlayerControllerMethods16() {
           event: e?.type || "error",
           mediaErrorCode,
           avplayError: e?.detail?.avplayError || "",
-          currentSrc: this.video?.currentSrc || this.video?.src || "",
           playbackEngine: this.playbackEngine
         });
       });

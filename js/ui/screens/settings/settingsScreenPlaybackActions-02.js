@@ -1,6 +1,8 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./settingsScreenContext.js";
 import { openSubtitleFontPhoneImport } from "./subtitleFontPhoneImport.js";
+import { renderPlaybackP2pBody } from "./settingsScreenPlaybackMarkup-05-p2p.js";
+import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 import { AUTO_SYNC_TOLERANCE_OPTIONS_MS } from "../../../core/player/subtitleAutoSyncEngine.js";
 import { normalizeHdrBrightness } from "../../../core/player/hdrSubtitleStyle.js";
 import { DEFAULT_SUBTITLE_STYLE } from "../../../data/local/playerSettingsStore.js";
@@ -585,7 +587,7 @@ export function registerPlaybackActionsPart02(model) {
     }
     this.openOptionDialog({
       title: t("settings_p2p_title"),
-      message: t("p2p_consent_body"),
+      message: t(BrowserTorrentResolver.supportsP2p() ? "p2p_consent_browser_body" : "p2p_consent_body"),
       options: [
         { id: "cancel", labelKey: "p2p_consent_cancel" },
         { id: "enable", labelKey: "p2p_consent_enable" }
@@ -651,11 +653,6 @@ export function registerPlaybackActionsPart02(model) {
   this.actionMap.set("playback:clearTorrentCache", () => this.clearP2pCache());
 
   if (model.experience?.mode === "ESSENTIAL") {
-    const torrentSettings = model.torrent || TorrentSettingsStore.get();
-    const tizenP2pUnsupported = TizenCapabilities.isP2pUnsupported();
-    const p2pUnavailableSubtitle = tizenP2pUnsupported
-      ? t("settings_p2p_unsupported_subtitle", {}, "Not supported on this TV.")
-      : t("settings_p2p_subtitle");
     this.actionMap.set("playback:autoStreamMode", () => {
       const current = String(PlayerSettingsStore.get().streamAutoPlayMode || "MANUAL");
       PlayerSettingsStore.set({
@@ -694,15 +691,7 @@ export function registerPlaybackActionsPart02(model) {
                 subtitle: t("autoplay_post_play_recommendations_sub", {}, "Show recommendations near the end of movies and series."),
                 checked: model.player.postPlayRecommendationsEnabled !== false
               })}
-              ${this.renderToggleRow({
-                focusKey: "playback:p2pEnabled",
-                title: t("essential_p2p_streams", {}, "P2P streams"),
-                subtitle: tizenP2pUnsupported
-                  ? p2pUnavailableSubtitle
-                  : t("essential_p2p_streams_subtitle", {}, "Allow peer-to-peer stream playback."),
-                checked: tizenP2pUnsupported ? false : Boolean(torrentSettings.p2pEnabled),
-                disabled: tizenP2pUnsupported
-              })}
+              ${renderPlaybackP2pBody.call(this, model, { essential: true })}
             </div></div>
             <div class="settings-group-heading"><div class="settings-group-title">${escapeHtml(t("essential_subtitles_and_audio", {}, "Subtitles & audio"))}</div></div>
             <div class="settings-group-card"><div class="settings-stack">
