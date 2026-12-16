@@ -67,8 +67,13 @@
     "dashjs": "5.3.0",
     "hls.js": "1.7.4",
     "libbitsub": "^1.13.2",
+    "mime": "3.0.0",
     "pako": "^1.0.11",
     "quickjs-emscripten": "^0.32.0",
+    "webtorrent": "3.0.21",
     "whatwg-fetch": "^3.6.20"
+  },
+  "allowScripts": {
+    "node-datachannel@0.32.3": true
   }
 }
