@@ -68,7 +68,7 @@ export function createPlayerScreenMethods18() {
         }
         const mediaErrorCode =
           typeof PlayerController.getLastPlaybackErrorCode === "function" ? Number(PlayerController.getLastPlaybackErrorCode() || 0) : 0;
-        const detail = String(error?.message || error?.name || error || "").trim();
+        const detail = cleanPlaybackDiagnosticValue(error?.message || error?.name || error);
         const candidate = sourceCandidate || this.getStreamCandidateByUrl(playbackUrl) || this.getCurrentStreamCandidate();
         if (this.tryServerPlaybackFallback?.(candidate)) return;
         this.markPlaybackSourceFailed(playbackUrl);
@@ -81,9 +81,8 @@ export function createPlayerScreenMethods18() {
           reason: "play-start"
         });
         console.warn("Playback failed to start", {
-          url: playbackUrl,
           mediaErrorCode,
-          error
+          detail
         });
       });
     },
@@ -96,15 +95,14 @@ export function createPlayerScreenMethods18() {
       const baseMessage = this.mediaErrorMessage(code, detail, streamCandidate);
       // Some translations already end with a period.
       const sentence = baseMessage.replace(/\.$/, "");
-      const extra = String(detail || "").trim();
+      const extra = cleanPlaybackDiagnosticValue(detail, Infinity);
       if (!extra || (code === 4 && this.isDebridPlaybackCandidate(streamCandidate))) {
         return `${sentence}.`;
       }
-      const normalizedExtra = cleanPlaybackDiagnosticValue(extra, Infinity);
-      if (baseMessage.toLowerCase().includes(normalizedExtra.toLowerCase())) {
+      if (baseMessage.toLowerCase().includes(extra.toLowerCase())) {
         return baseMessage;
       }
-      return `${sentence}. ${normalizedExtra}`;
+      return `${sentence}. ${extra}`;
     },
     canPlayWithoutAudio() {
       if (!PlayerController.currentClearKeys) {

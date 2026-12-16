@@ -255,7 +255,6 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
         this.sourcesError = null;
         this.updateLoadingVisibility();
         console.warn("Playback failed during startup; switching player engine", {
-          url: this.activePlaybackUrl,
           mediaErrorCode,
           from: PlayerController.playbackEngine,
           to: targetEngine
@@ -295,7 +294,6 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
         details: unknownAvPlayError ? [] : null
       });
       console.warn("Playback failed during startup", {
-        url: this.activePlaybackUrl,
         mediaErrorCode,
         avplayError
       });
@@ -370,7 +368,6 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
       this.showStartupError(midPlaybackErrorMessage, midPlaybackErrorOptions);
 
       console.warn("Playback failed", {
-        url: this.activePlaybackUrl,
         mediaErrorCode
       });
     };

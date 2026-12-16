@@ -1,3 +1,4 @@
+import { containsPrivatePlaybackUrl } from "../../../core/player/playbackUrlCredentials.js";
 import { I18n } from "../../../i18n/index.js";
 
 import { t, cleanDisplayText } from "./playerScreenHelpers-02-language-code-aliases.js";
@@ -130,6 +131,7 @@ export const POST_PLAY_LONG_PRESS_DELAY_MS = 500;
 
 export function cleanPlaybackDiagnosticValue(value, maxLength = 320) {
   // Links can carry tokens and end up in photos of the screen: keep only the host.
+  if (containsPrivatePlaybackUrl(value)) return "";
   const text = String(value ?? "")
     .replace(/\s+/g, " ")
     .replace(/\b(data|magnet):[^\s"'<>]+/gi, "$1:…")
