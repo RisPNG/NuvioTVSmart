@@ -302,7 +302,7 @@ export function createPlayerScreenMethods30() {
     },
     resetControlsAutoHide() {
       this.clearControlsAutoHide();
-      if (!this.controlsVisible || this.paused || this.isDialogOpen() || this.seekOverlayVisible) {
+      if (!this.controlsVisible || this.paused || this.isDialogOpen() || this.seekOverlayVisible || this.scrubPointerId != null) {
         return;
       }
       this.controlsHideTimer = setTimeout(() => {

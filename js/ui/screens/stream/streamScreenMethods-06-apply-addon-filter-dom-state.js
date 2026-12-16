@@ -198,7 +198,9 @@ export function createStreamScreenMethods06() {
       startStreamBadgeMarquee(target.closest(".stream-route-card-row"));
       focusWithoutScroll(target);
 
-      this.revealSourceChip(target.closest(".stream-route-chip"));
+      if (ensureVisible) {
+        this.revealSourceChip(target.closest(".stream-route-chip"));
+      }
 
       const listNode = target.closest(".stream-route-list");
       if (listNode && ensureVisible) {

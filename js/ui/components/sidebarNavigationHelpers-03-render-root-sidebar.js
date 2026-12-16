@@ -70,7 +70,7 @@ export function bindRootSidebarEvents(container, { currentRoute = "", onExpandSi
     };
   });
 
-  container?.querySelectorAll(".modern-sidebar-pill[data-action='expandSidebar']").forEach((node) => {
+  container?.querySelectorAll("button[data-action='expandSidebar']").forEach((node) => {
     node.onclick = (event) => {
       event?.preventDefault?.();
       event?.stopPropagation?.();
@@ -80,6 +80,15 @@ export function bindRootSidebarEvents(container, { currentRoute = "", onExpandSi
       }
     };
   });
+
+  const shell = container?.querySelector(".home-shell, .settings-shell, .library-shell");
+  if (shell?.ownerDocument?.documentElement.classList.contains("browser-input") && onSelectedAction) {
+    shell.onclick = (event) => {
+      if (event.target === shell && shell.classList.contains("has-expanded-sidebar")) {
+        onSelectedAction();
+      }
+    };
+  }
 
   scheduleRootSidebarTextFit(container);
   syncSidebarStateClasses(container);
