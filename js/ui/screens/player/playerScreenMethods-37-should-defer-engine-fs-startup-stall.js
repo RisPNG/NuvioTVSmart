@@ -1,3 +1,4 @@
+import { canUseBrowserService } from "../../../platform/browserService.js";
 import * as internals from "./playerScreenContext.js";
 
 const TIZEN_AVPLAY_DIRECT_STARTUP_STALL_TIMEOUT_MS = 20000;
@@ -136,6 +137,7 @@ export function createPlayerScreenMethods37() {
     getPlaybackStallTimeoutMs({ startup = false } = {}) {
       const playbackEngine = String(PlayerController.playbackEngine || "");
       if (startup) {
+        if (globalThis.__NUVIO_ENV__?.MEDIA && canUseBrowserService()) return 60000;
         if (Environment.isTizen() && playbackEngine === "native-hls") {
           // The native-hls path is the first fallback after AVPlay fails on the
           // affected Tizen TVs. Bound only this startup fallback; keep hls.js,
