@@ -178,7 +178,7 @@ export function createStreamScreenMethods06() {
       focusWithoutScroll(target);
 
       const chipTrack = target.closest(".stream-route-chip-track");
-      if (chipTrack) {
+      if (chipTrack && ensureVisible) {
         const left = target.offsetLeft;
         const right = left + target.offsetWidth;
         const viewLeft = chipTrack.scrollLeft;

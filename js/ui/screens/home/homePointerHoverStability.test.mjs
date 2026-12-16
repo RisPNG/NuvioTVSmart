@@ -106,6 +106,71 @@ test("a hovered row clipped by the bottom edge is revealed with a minimal scroll
   assert.deepEqual(scrolls, [324], "a row that is already visible must not scroll");
 });
 
+test("a horizontal swipe updates focus and hero in its own row even when another row occupies more space", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  class Card {
+    constructor(track, left, width) {
+      this.track = track;
+      this.offsetLeft = left;
+      this.offsetWidth = width;
+    }
+    closest(selector) {
+      return selector.includes(".home-track") ? this.track : null;
+    }
+  }
+  const watching = {
+    contains: (node) => node.track === watching,
+    getBoundingClientRect: () => ({ top: 0, bottom: 160 })
+  };
+  const popular = { getBoundingClientRect: () => ({ top: 170, bottom: 430 }) };
+  const first = new Card(watching, 0, 220);
+  const second = new Card(watching, 230, 220);
+  const other = new Card(popular, 0, 140);
+  const screen = {
+    currentFocusedNode: first,
+    container: {
+      ownerDocument: {
+        documentElement: { classList: { contains: (name) => name === "browser-input" } }
+      }
+    },
+    navModel: { rows: [[first, second], [other]] },
+    homePointerScrollTrack: watching,
+    isMainNode: () => true,
+    isSidebarFocusActive: () => false,
+    getCurrentFocusedNode: () => screen.currentFocusedNode,
+    getHomeViewport: () => ({ getBoundingClientRect: () => ({ top: 0, bottom: 460 }) }),
+    getRowFocusInset: () => 0,
+    getMainFocusAnchor: (node) => node.track,
+    resolvePreferredNodeForRow: (nodes) => nodes[0],
+    getTrackViewportMetrics: () => ({ visibleLeft: 190, visibleRight: 470, visibleCenter: 330 }),
+    setFocusedNode: (node) => (screen.currentFocusedNode = node),
+    rememberMainRowFocus() {},
+    scheduleModernHeroUpdate: (node) => (screen.hero = node),
+    getNodeRowKey: () => "continue_watching"
+  };
+  Object.assign(
+    screen,
+    await load(
+      "./homeScreenMethods-16-get-modern-main-aligned-scroll-target.js",
+      "createHomeScreenMethods16",
+      {
+        internals: {
+          Router: { getCurrentScreen: () => screen },
+          homePerfNow: () => 0,
+          logHomePerf() {}
+        },
+        HTMLElement: Card,
+        setTimeout,
+        clearTimeout
+      }
+    )
+  );
+  screen.scheduleHomeViewportFocusSync(watching);
+  t.mock.timers.tick(200);
+  assert.equal(screen.currentFocusedNode, second);
+  assert.equal(screen.hero, second);
+});
+
 test("expansion reveals only the clipped trailing edge instead of realigning the card", async () => {
   const methods = await load(
     "./homeScreenMethods-13-mount-trailer-layer.js",

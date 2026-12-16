@@ -206,7 +206,7 @@ async function waitForInitialRoute(timeoutMs = UPDATE_ROUTE_WAIT_TIMEOUT_MS) {
 }
 
 async function checkForAppUpdateOnStartup() {
-  if (updateCheckStarted) {
+  if (updateCheckStarted || FocusEngine.browserInput) {
     return;
   }
   updateCheckStarted = true;
@@ -1012,6 +1012,22 @@ async function bootstrapApp() {
   MediaServerSyncService.start();
   AmbientMode.start();
   FocusEngine.init();
+  if (FocusEngine.browserInput) {
+    document
+      .querySelector("meta[name=viewport]")
+      ?.setAttribute(
+        "content",
+        "width=device-width, initial-scale=1, interactive-widget=resizes-content"
+      );
+    const back = document.createElement("button");
+    back.id = "browserBack";
+    back.hidden = true;
+    back.type = "button";
+    back.title = I18n.t("action_back", {}, { fallback: "Back" });
+    back.setAttribute("aria-label", back.title);
+    back.addEventListener("click", () => Router.back());
+    document.getElementById("app").prepend(back);
+  }
   setupProviderCredentialForegroundLifecycle();
   setupTizenPlaybackLifecycle();
   setupTizenAppControlLifecycle();

@@ -1,6 +1,29 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 
+function revealControlsForNavigation(event) {
+  if (
+    !this.uiRefs?.browserTools ||
+    event?.pointerType === "touch" ||
+    this.scrubPointerId != null ||
+    this.isExternalFrameMode() ||
+    this.loadingVisible ||
+    this.isDialogOpen() ||
+    this.streamInfoVisible ||
+    this.stillWatchingPromptVisible ||
+    this.isStartupErrorVisible() ||
+    this.isPostPlayVisible()
+  )
+    return;
+  if (this.pauseOverlayVisible) {
+    this.dismissPauseOverlay({ revealControls: true });
+  } else if (!this.controlsVisible) {
+    this.setControlsVisible(true);
+  } else {
+    this.resetControlsAutoHide();
+  }
+}
+
 export function createPlayerScreenMethods69() {
   const { SUBTITLE_LANGUAGE_OFF_KEY, clamp } = internals;
 
@@ -51,6 +74,7 @@ export function createPlayerScreenMethods69() {
 
       const sourcesNode = target?.closest?.("[data-sources-zone]");
       if (sourcesNode && this.sourcesPanelVisible) {
+        this.sourcesUserMoved = true;
         this.sourcesFocus = {
           zone: sourcesNode.dataset.sourcesZone || "filter",
           index: Number(sourcesNode.dataset.sourcesIndex || 0)
@@ -154,28 +178,67 @@ export function createPlayerScreenMethods69() {
       }
     },
     seekProgressFromPointer(event, target) {
-      if (!this.isSeekBarAvailable()) return false;
       const shell = target?.closest?.(".player-progress-shell") || this.uiRefs?.progressShell;
+      const dragging = this.scrubPointerId != null;
+      if (dragging && event.pointerId !== this.scrubPointerId) return false;
+      if (!dragging && event.type !== "pointerdown" && event.type !== "click") return false;
+      if (event.type === "pointerdown" && (event.button !== 0 || event.isPrimary === false || dragging)) return false;
       const rect = shell?.getBoundingClientRect?.();
       const duration = this.getPlaybackDurationSeconds();
-      if (!rect || rect.width <= 0 || !Number.isFinite(duration) || duration <= 0) {
+      if (
+        event.type === "pointercancel" ||
+        event.type === "lostpointercapture" ||
+        !this.isSeekBarAvailable() ||
+        this.isDialogOpen() ||
+        !rect?.width ||
+        !Number.isFinite(duration) ||
+        duration <= 0
+      ) {
+        if (dragging) this.cancelSeekPreview();
         return false;
       }
-      const x = Number(event?.clientX ?? rect.left);
-      const ratio = clamp((x - rect.left) / rect.width, 0, 1);
-      this.seekPreviewSeconds = null;
-      this.seekRepeatCount = 0;
-      this.seekPlaybackSeconds(duration * ratio);
+      if (event.type === "pointerdown") {
+        shell.setPointerCapture(event.pointerId);
+        this.cancelSeekPreview();
+        this.scrubPointerId = event.pointerId;
+        this.clearControlsAutoHide();
+      }
+      this.seekPreviewSeconds = duration * clamp((event.clientX - rect.left) / rect.width, 0, 1);
+      if (event.type === "pointerdown" || event.type === "pointermove") {
+        this.renderProgressPosition();
+        return true;
+      }
+      this.scrubPointerId = null;
+      this.commitSeekPreview();
       this.resetControlsAutoHide();
       return true;
     },
-    onPointerSurfaceActivate(target) {
-      if (!target || this.isExternalFrameMode() || this.isDialogOpen() || this.isStartupErrorVisible() || this.isPostPlayVisible()) {
+    onTabFocus: revealControlsForNavigation,
+    onPointerMove: revealControlsForNavigation,
+    onPointerSurfaceActivate(target, event) {
+      if (this.uiRefs?.browserTools && target === this.uiRefs.modalBackdrop) {
+        return this.consumeBackRequest();
+      }
+      if (
+        !target ||
+        (this.uiRefs?.browserTools && this.loadingVisible && !this.hasPresentedPlaybackFrame) ||
+        this.isExternalFrameMode() ||
+        this.isDialogOpen() ||
+        this.isStartupErrorVisible() ||
+        this.isPostPlayVisible() ||
+        this.stillWatchingPromptVisible
+      ) {
         return false;
       }
       const video = this.container?.querySelector?.("#videoPlayer");
-      if (!video || (target !== video && target?.closest?.("#videoPlayer") !== video)) {
+      const browserSurface = this.uiRefs?.browserTools && target === this.container;
+      if (!video || (!browserSurface && target !== video && target?.closest?.("#videoPlayer") !== video)) {
         return false;
+      }
+      if (this.uiRefs?.browserTools && (event?.pointerType === "touch" || event?.sourceCapabilities?.firesTouchEvents)) {
+        if (this.pauseOverlayVisible) this.dismissPauseOverlay({ revealControls: true });
+        else this.setControlsVisible(!this.controlsVisible);
+        return true;
       }
       // Android TV maps Select on the video surface to Play/Pause even before the
       // controls are shown, and togglePause() reveals them. Match that for the pointer.

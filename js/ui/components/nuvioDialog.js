@@ -137,6 +137,7 @@ export class NuvioDialog {
   }
 
   mount(container = document.body) {
+    this._opener = document.activeElement;
     this._ambientHandler = () => this._dismiss("ambient");
     document.addEventListener("nuvio:ambient-shown", this._ambientHandler);
     // Backdrop
@@ -435,6 +436,16 @@ export class NuvioDialog {
 
   _onKey(e) {
     if (this._destroyed) return;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      e.stopPropagation();
+      const count = this._buttonEls.length;
+      if (count) {
+        this._focusIndex((this._focusedIndex + (e.shiftKey ? -1 : 1) + count) % count);
+        this._buttonEls[this._focusedIndex].scrollIntoView?.({ block: "nearest" });
+      }
+      return;
+    }
     const key = this._eventKey(e);
 
     if (key.isBack) {
@@ -450,7 +461,11 @@ export class NuvioDialog {
       return;
     }
 
-    if (this.fullscreen && typeof this.onOverlayHorizontal === "function" && (key.isLeft || key.isRight)) {
+    if (
+      this.fullscreen &&
+      typeof this.onOverlayHorizontal === "function" &&
+      (key.isLeft || key.isRight)
+    ) {
       e.preventDefault();
       e.stopPropagation();
       this.onOverlayHorizontal(key.isRight ? 1 : -1);
@@ -561,6 +576,9 @@ export class NuvioDialog {
     setTimeout(() => {
       if (!document.querySelector(".nuvio-dialog-backdrop")) {
         document.body?.classList?.remove("nuvio-modal-open");
+        if (document.activeElement === document.body && this._opener?.isConnected) {
+          focusWithoutScroll(this._opener);
+        }
       }
       if (typeof afterExit === "function") afterExit();
     }, 220);
