@@ -1,45 +1,8 @@
 import { Platform } from "../../platform/index.js";
 import { TizenCapabilities } from "../../platform/tizen/tizenCapabilities.js";
+import { PLUGIN_QUOTAS } from "./pluginProtocol.js";
 
-export const PLUGIN_QUOTAS = Object.freeze({
-  modern: Object.freeze({
-    // Keep the JS execution policy aligned with Android's PluginManager:
-    // ten network-bound scrapers, up to 150 results, and a 120-second outer
-    // scraper budget. The fetch bridge still has Android's 1 MiB body cap and
-    // the QuickJS runtime has its own 60-second execution budget per provider.
-    maxConcurrent: 10,
-    // Android does not impose a separate manifest cap; 5 MiB is the same
-    // bounded repository envelope used for Android scraper downloads while
-    // retaining a safe finite limit for the Tizen transport.
-    maxManifestBytes: 5 * 1024 * 1024,
-    maxCodeBytes: 5 * 1024 * 1024,
-    maxCacheBytes: 16 * 1024 * 1024,
-    maxFetchBytes: 1024 * 1024,
-    // Android limits the flattened request to 150, not each provider. Keep
-    // the same effective boundary and avoid a stricter per-scraper truncation.
-    maxResultsPerScraper: 150,
-    maxResults: 150,
-    providerTimeoutMs: 60000,
-    globalTimeoutMs: 120000,
-    maxDocuments: 8,
-    maxDomElements: 10000,
-    memoryLimitBytes: 64 * 1024 * 1024
-  }),
-  limited: Object.freeze({
-    maxConcurrent: 1,
-    maxManifestBytes: 128 * 1024,
-    maxCodeBytes: 1024 * 1024,
-    maxCacheBytes: 8 * 1024 * 1024,
-    maxFetchBytes: 512 * 1024,
-    maxResultsPerScraper: 25,
-    maxResults: 75,
-    providerTimeoutMs: 25000,
-    globalTimeoutMs: 45000,
-    maxDocuments: 2,
-    maxDomElements: 6000,
-    memoryLimitBytes: 32 * 1024 * 1024
-  })
-});
+export { PLUGIN_QUOTAS };
 
 function parseVersion(value) {
   const match = String(value || "").match(/(\d+)(?:\.(\d+))?/);
@@ -59,7 +22,7 @@ function snapshotFields(
   platform,
   quota,
   {
-    appSupported = platform !== "browser",
+    appSupported = true,
     normalAddonsSupported = appSupported,
     candidate = false,
     executable = false,
@@ -92,16 +55,12 @@ export function getPluginCapabilitySnapshot() {
   const hasWebAssembly = typeof globalThis.WebAssembly === "object";
   if (platform === "browser" && globalThis.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__ !== true) {
     return snapshotFields(platform, PLUGIN_QUOTAS.limited, {
-      appSupported: false,
-      normalAddonsSupported: false,
-      reason: "Plugin execution is limited to packaged TV runtimes"
+      reason: "The browser plugin service is disabled"
     });
   }
 
   if (!hasWorker || !hasWebAssembly) {
     return snapshotFields(platform, PLUGIN_QUOTAS.limited, {
-      appSupported: platform !== "browser",
-      normalAddonsSupported: platform !== "browser",
       reason: "Worker and WebAssembly are required"
     });
   }
@@ -198,12 +157,9 @@ export function getPluginCapabilitySnapshot() {
 
   return {
     ...snapshotFields(platform, PLUGIN_QUOTAS.modern, {
-      appSupported: false,
-      normalAddonsSupported: false,
       candidate: true,
-      reason: "Waiting for the plugin runtime handshake"
+      reason: "Waiting for the browser plugin service and QuickJS worker handshake"
     }),
-    precheckPassed: true,
-    pluginServicePackaged: true
+    precheckPassed: true
   };
 }

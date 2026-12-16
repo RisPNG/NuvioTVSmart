@@ -6,6 +6,7 @@ export function createAuthQrSignInScreenMethods01() {
     Router,
     ScreenUtils,
     AuthManager,
+    Platform,
     I18n,
     renderBrandWordmarkImage,
     PluginManager,
@@ -58,10 +59,8 @@ export function createAuthQrSignInScreenMethods01() {
       this.connectedStats = null;
       this.isConnectedStatsLoading = this.isSignedIn;
       this.serverConfiguration = ServerConfigurationStore.getActive();
-      this.supportsEmailAuth = supportsEmailPasswordAuth(this.serverConfiguration);
+      this.supportsEmailAuth = supportsEmailPasswordAuth(this.serverConfiguration, Platform.isBrowser());
       this.supportsQrAuth = supportsTvLogin(this.serverConfiguration);
-      // Preserve Android TV's email default for custom servers; expose QR
-      // explicitly when the server supports both authentication methods.
       this.useEmailLogin = this.supportsEmailAuth;
       this.useQrLogin = this.supportsQrAuth && !this.useEmailLogin;
       ScreenUtils.show(this.container);
@@ -86,6 +85,7 @@ export function createAuthQrSignInScreenMethods01() {
       }
 
       const configuration = this.serverConfiguration || ServerConfigurationStore.getActive();
+      const title = this.isSignedIn ? "auth.account.title" : this.useEmailLogin ? "server_options_login_with_email" : "auth.qr.title";
       const loginModeItem =
         !this.isSignedIn && this.supportsEmailAuth && this.supportsQrAuth
           ? [
@@ -113,7 +113,7 @@ export function createAuthQrSignInScreenMethods01() {
               </div>
 
               <div class="qr-copy-block">
-                <h1 class="qr-title">${I18n.t("auth.qr.title")}</h1>
+                <h1 class="qr-title">${escapeHtml(I18n.t(title))}</h1>
                 <p id="qr-description" class="qr-description">${this.getLeftDescription()}</p>
                 ${this.renderConnectedAccountIdentity()}
               </div>
@@ -126,15 +126,6 @@ export function createAuthQrSignInScreenMethods01() {
                   <p id="qr-card-subtitle" class="qr-card-subtitle">${this.getCardSubtitle()}</p>
                 </header>
 
-                <p class="qr-login-instruction">
-                  ${
-                    this.isSignedIn
-                      ? I18n.t("auth.qr.syncedData")
-                      : this.useEmailLogin
-                        ? I18n.t("auth.email.instruction")
-                        : I18n.t("auth.qr.scanInstruction")
-                  }
-                </p>
                 ${this.renderLoginContent()}
                 ${!this.isSignedIn ? this.renderTermsAcknowledgement() : ""}
                 <div class="qr-actions">${this.renderActions()}</div>
@@ -167,20 +158,19 @@ export function createAuthQrSignInScreenMethods01() {
       }
       if (this.useEmailLogin) {
         return `
-            <form id="auth-email-form" class="qr-email-form" novalidate>
+            <form id="auth-email-form" class="qr-email-form" method="post" novalidate>
               <label class="qr-input-label" for="auth-email-input">${escapeHtml(I18n.t("auth.email.emailLabel"))}</label>
               <input id="auth-email-input" class="qr-auth-input focusable" data-action="email-input"
-                     type="email" autocomplete="username" autocapitalize="none" spellcheck="false"
+                     type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false"
                      dir="ltr"
                      placeholder="${escapeHtml(I18n.t("auth.email.placeholder"))}"
                      value="${escapeHtml(this.email)}" />
               <label class="qr-input-label" for="auth-password-input">${escapeHtml(I18n.t("auth.email.passwordLabel"))}</label>
               <input id="auth-password-input" class="qr-auth-input focusable" data-action="password-input"
-                     type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false"
+                     type="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false"
                      dir="ltr"
-                     placeholder="${escapeHtml(I18n.t("auth.email.passwordPlaceholder"))}"
-                     value="${escapeHtml(this.password)}" />
-              <button type="button" id="auth-email-submit" class="qr-action-btn qr-action-btn-primary focusable"
+                     placeholder="${escapeHtml(I18n.t("auth.email.passwordPlaceholder"))}" />
+              <button type="submit" id="auth-email-submit" class="qr-action-btn qr-action-btn-primary focusable"
                       data-action="email-submit" ${this.isEmailSubmitting ? "disabled" : ""}>
                 ${escapeHtml(I18n.t(this.isEmailSubmitting ? "auth.email.signingIn" : "auth.email.signIn"))}
               </button>

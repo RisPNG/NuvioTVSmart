@@ -48,6 +48,22 @@ npm install
 npm run build
 ```
 
+### Run in a browser
+
+Use Node.js and npm from the project toolchain. After installing dependencies, copy `local.example.properties` to `local.properties` and set `NUVIO_SUPABASE_URL`, `NUVIO_SUPABASE_ANON_KEY`, and `TMDB_API_KEY` for account sync and movie and episode lookups. Only use public client configuration in this file. Enter your account credentials in the app.
+
+```sh
+mise exec -- npm run serve
+```
+
+Open [Nuvio TV](http://127.0.0.1:12360/) and sign in with email or choose QR login from the account menu. Use the arrow keys, Enter, and Escape to navigate. Allow the first sync to finish before searching for plugin sources.
+
+The server builds the app if the bundle is missing. Run `mise exec -- npm run build` after frontend changes. Restart the server after changing its configuration or code. Set `HOST` and `PORT` to change the default loopback listener. An HTTPS reverse proxy should preserve the request host and allow streaming responses and byte ranges. A health check can use `GET /`.
+
+The browser plays supported files, HLS, and DASH using its media codecs. Signed-in sessions can fetch plugin resources and relay public HLS streams or files that require provider headers. The relay accepts public HTTP and HTTPS destinations on their standard ports. Playback links expire after 15 minutes of inactivity. This server does not run a torrent engine or transcode unsupported codecs.
+
+### TV packages
+
 Build TV packages with:
 
 ```bash

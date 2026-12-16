@@ -138,6 +138,8 @@ export function supportsWatchParty(configuration) {
   return Boolean(configuration?.capabilities?.watchParty);
 }
 
-export function supportsEmailPasswordAuth(configuration) {
-  return Boolean(configuration?.capabilities?.emailPasswordAuth);
+export function supportsEmailPasswordAuth(configuration, isBrowser = false) {
+  return Boolean(
+    configuration?.capabilities?.emailPasswordAuth && (configuration.isCustom || isBrowser)
+  );
 }

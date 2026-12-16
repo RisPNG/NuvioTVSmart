@@ -1,11 +1,10 @@
 import { Platform } from "./index.js";
+import { BrowserPluginService } from "./browserPluginService.js";
 import { TizenCapabilities } from "./tizen/tizenCapabilities.js";
 import { TizenPluginService } from "./tizen/tizenPluginService.js";
 import { WebOsPluginService } from "./webos/webosPluginService.js";
-import {
-  normalizePluginHeaders,
-  validatePluginFetchRequest
-} from "../core/player/pluginSecurity.js";
+import { PLUGIN_PROTOCOL_VERSION } from "../core/player/pluginProtocol.js";
+import { validatePluginFetchRequest } from "../core/player/pluginSecurity.js";
 import {
   diagnosticError,
   emitPluginDiagnosticEvent,
@@ -31,11 +30,13 @@ let lastHealthDiagnostic = "";
 // Set by the app shell: while it returns true (for example during playback)
 // the watchdog skips its periodic probe so the player keeps the main thread.
 let lifecycleMonitorPauseWhen = null;
-export const PLUGIN_PROTOCOL_VERSION = 1;
+export { PLUGIN_PROTOCOL_VERSION };
 
 function serviceForPlatform() {
   if (Platform.isTizen()) return TizenPluginService;
   if (Platform.isWebOS()) return WebOsPluginService;
+  if (Platform.isBrowser() && globalThis.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__ === true)
+    return BrowserPluginService;
   return null;
 }
 
@@ -237,62 +238,6 @@ function androidFetchFailure(request = {}, error) {
   };
 }
 
-async function directBrowserFetch(request) {
-  const validation = validatePluginFetchRequest(request, {
-    maxBodyBytes: Number(request.maxBodyBytes || 1024 * 1024)
-  });
-  if (!validation.ok) throw new Error(validation.reason);
-  const controller = typeof AbortController === "function" ? new AbortController() : null;
-  const abort = () => controller?.abort();
-  request.signal?.addEventListener?.("abort", abort, { once: true });
-  const timer = setTimeout(abort, Number(request.timeoutMs || 30000));
-  try {
-    const requestBody =
-      validation.bodyKind === "base64"
-        ? Uint8Array.from(atob(validation.bodyBase64), (char) => char.charCodeAt(0))
-        : validation.bodyKind === "text"
-          ? validation.body
-          : new Uint8Array(0);
-    const methodHasBody =
-      ["POST", "PUT", "PATCH"].includes(validation.method) ||
-      (validation.method === "DELETE" && validation.bodyKind !== "none");
-    const response = await fetch(validation.url, {
-      method: validation.method,
-      headers: normalizePluginHeaders(validation.headers),
-      body: methodHasBody ? requestBody : undefined,
-      signal: controller?.signal || request.signal
-    });
-    const binaryResponse =
-      request.responseEncoding === "base64" ? await response.clone().arrayBuffer() : null;
-    const body = await response.text();
-    let bodyBase64;
-    if (binaryResponse) {
-      const bytes = new Uint8Array(binaryResponse);
-      const chunks = [];
-      for (let index = 0; index < bytes.length; index += 8192) {
-        chunks.push(String.fromCharCode.apply(null, bytes.subarray(index, index + 8192)));
-      }
-      bodyBase64 = btoa(chunks.join(""));
-    }
-    return normalizeResponse(
-      {
-        returnValue: true,
-        ok: response.ok,
-        status: response.status,
-        statusText: response.statusText,
-        url: response.url,
-        body,
-        ...(bodyBase64 !== undefined ? { bodyBase64 } : {}),
-        headers: {}
-      },
-      validation.url
-    );
-  } finally {
-    clearTimeout(timer);
-    request.signal?.removeEventListener?.("abort", abort);
-  }
-}
-
 function runLifecycleWatchdogTick(generation) {
   if (generation !== lifecycleMonitorGeneration || lifecycleMonitorProbePromise) {
     return;
@@ -351,10 +296,9 @@ export const PluginServiceClient = {
     const service = serviceForPlatform();
     if (!service) {
       cachedHealth = {
-        returnValue: globalThis.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__ === true,
-        status:
-          globalThis.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__ === true ? "browser" : "unsupported",
-        detail: "No packaged TV plugin service"
+        returnValue: false,
+        status: "unsupported",
+        detail: "Plugin network service unavailable"
       };
       cachedHealthAt = now;
       return cachedHealth;
@@ -456,28 +400,6 @@ export const PluginServiceClient = {
         throw new Error(TIZEN_PLUGIN_UNSUPPORTED_DETAIL);
       }
       ensureLifecycleMonitorRunning();
-      if (Platform.isBrowser()) {
-        if (globalThis.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__ !== true)
-          throw new Error("Plugin execution is TV-only");
-        const result = await directBrowserFetch(request);
-        if (!result.ok || result.truncated || result.returnValue === false) {
-          emitPluginDiagnosticEvent(
-            result.truncated ? "provider response truncated" : "provider response failed",
-            {
-              ...requestDetails,
-              status: result.status,
-              statusText: result.statusText,
-              responseUrl: result.url,
-              truncated: result.truncated
-            },
-            {
-              prefix: "[Nuvio PluginService]",
-              level: result.status >= 500 || result.status === 0 ? "error" : "warn"
-            }
-          );
-        }
-        return result;
-      }
       const validation = validatePluginFetchRequest(request, {
         maxBodyBytes: Number(request.maxBodyBytes || 1024 * 1024)
       });
@@ -576,7 +498,7 @@ export const PluginServiceClient = {
   clearCache() {
     if (!areTizenPluginsSupported()) return Promise.resolve(false);
     const service = serviceForPlatform();
-    return service ? service.clearCache() : Promise.resolve(false);
+    return service?.clearCache ? service.clearCache() : Promise.resolve(false);
   },
 
   resetHealthCache() {
