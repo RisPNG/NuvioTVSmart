@@ -24,6 +24,7 @@ export function createHomeScreenMethods28() {
 
   return {
     onKeyDown(event) {
+      this.homePointerScrollTrack = null;
       const currentFocusedNode = this.getCurrentFocusedNode() || this.container?.querySelector(".focusable") || null;
       const code = Number(event?.keyCode || 0);
       if (code === 13 || isDirectionalKeyCode(code)) {

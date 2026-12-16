@@ -112,6 +112,7 @@ export function renderLegacySidebar({ selectedRoute = "home", profile = null, la
   const profileState = profile || {};
   const showProfileSelector = Boolean(profileState.showProfileSelector && profileState.activeProfileName);
   const collapsible = Boolean(layout?.collapseSidebar);
+  const showToggle = collapsible && globalThis.document?.documentElement?.classList?.contains("browser-input");
   const performanceConstrained = getTvRuntimePerformanceProfile().isPerformanceConstrained;
   const profileColor = sanitizeCssColor(profileState.activeProfileColorHex, getThemeAccentFallback());
   const profileName = escapeHtml(profileState.activeProfileName || t("sidebar.profileFallback"));
@@ -119,6 +120,7 @@ export function renderLegacySidebar({ selectedRoute = "home", profile = null, la
   const profileInitialText = escapeHtml(profileState.activeProfileInitial || "P");
 
   return `
+    ${showToggle ? `<button class="legacy-sidebar-toggle material-icons" type="button" data-action="expandSidebar" aria-label="${escapeHtml(t("sidebar.expandSidebar"))}">menu</button>` : ""}
     <aside class="home-sidebar root-sidebar root-sidebar-legacy${expanded ? " expanded content-expanded" : ""}${performanceConstrained ? " performance-constrained" : ""}"
            data-selected-route="${escapeHtml(selectedRoute)}"
            data-collapsible="${collapsible ? "true" : "false"}">
