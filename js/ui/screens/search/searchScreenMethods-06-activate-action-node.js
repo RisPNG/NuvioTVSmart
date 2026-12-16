@@ -380,6 +380,8 @@ export function createSearchScreenMethods06() {
       this.searchRowWindow?.destroy();
       this.searchRowWindow = null;
       this.searchRowWindowRoot = null;
+      this.posterPointers?.abort();
+      this.posterPointers = null;
       this.cancelPendingPosterHold();
       this.posterOptionsMenu = null;
       this.posterOptionsController?.destroy?.({ restoreFocus: false });

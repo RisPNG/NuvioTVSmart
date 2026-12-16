@@ -1,0 +1,828 @@
+html.browser-input #app,
+html.browser-input .screen {
+  height: 100dvh;
+}
+
+.browser-input .screen {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.browser-input :where(.focusable, button, [role="button"], input[type="range"]) {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.browser-input :is(input:not([type="range"]), textarea, [contenteditable="true"]) {
+  cursor: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.browser-input img {
+  -webkit-user-drag: none;
+}
+
+.browser-input :is(.focusable, button, a, input, textarea, select):focus-visible {
+  outline: 2px solid var(--focus-color) !important;
+  outline-offset: 2px;
+}
+
+.browser-input :is(.disabled, .is-disabled, [aria-disabled="true"], :disabled) {
+  cursor: default;
+}
+
+#browserBack {
+  position: fixed;
+  inset-block-start: max(12px, env(safe-area-inset-top));
+  inset-inline-start: max(12px, env(safe-area-inset-left));
+  z-index: 20;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  color: var(--text-color);
+  background: var(--bg-elevated);
+}
+
+#browserBack::before {
+  content: "";
+  display: block;
+  width: 11px;
+  height: 11px;
+  margin-inline: auto;
+  border-top: 2px solid;
+  border-left: 2px solid;
+  transform: translateX(2px) rotate(-45deg);
+}
+
+[dir="rtl"] #browserBack::before {
+  transform: translateX(-2px) rotate(135deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #browserBack:hover {
+    background: var(--focus-bg);
+    border-color: var(--focus-color);
+  }
+
+  .browser-input
+    :is(.focusable:not(input), .nuvio-dialog-button):not(
+      .focused,
+      :disabled,
+      [aria-disabled="true"]
+    ):hover {
+    outline: 2px solid var(--focus-color);
+    outline-offset: -2px;
+  }
+
+  .browser-input
+    :is(
+      .stream-route-chip-track,
+      .stream-route-list,
+      .search-results-track,
+      .series-detail-content,
+      .series-season-row,
+      .series-episode-track,
+      .movie-cast-track,
+      .series-cast-track,
+      .detail-morelike-track
+    ) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-tertiary) transparent;
+  }
+}
+
+.browser-input .nuvio-dialog-panel {
+  max-width: min(92vw, 760px) !important;
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+
+.browser-input .nuvio-dialog-button {
+  min-height: 46px;
+  white-space: normal;
+}
+
+@media (max-width: 1440px), (max-height: 820px) {
+  .browser-input .qr-layout {
+    overflow-y: auto;
+    height: 100%;
+    padding: 20px 4vw;
+  }
+  .browser-input .qr-card {
+    height: auto;
+    max-width: 600px;
+    padding: 24px;
+  }
+  .browser-input .qr-title {
+    font-size: 36px;
+  }
+  .browser-input .qr-card-title {
+    font-size: 28px;
+  }
+  .browser-input :is(.qr-description, .qr-card-subtitle) {
+    font-size: 18px;
+  }
+  .browser-input :is(.qr-action-btn, .qr-auth-input) {
+    min-height: 50px;
+    height: auto;
+    padding: 12px;
+    font-size: 18px;
+  }
+  .browser-input .qr-terms {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .browser-input .qr-terms-link {
+    padding-block: 10px;
+  }
+  .browser-input .qr-code-frame {
+    width: min(248px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .browser-input .profile-screen .profile-main-layer {
+    padding: 5vh 4vw;
+    gap: 20px;
+    overflow-y: auto;
+  }
+  .browser-input .profile-main-layer > * {
+    flex-shrink: 0;
+  }
+  .browser-input .profile-logo {
+    height: 56px;
+  }
+  .browser-input .profile-title {
+    font-size: clamp(28px, 4vw, 48px);
+  }
+  .browser-input :is(.profile-subtitle, .profile-hint) {
+    margin-top: 12px;
+    font-size: 17px;
+  }
+  .browser-input .profile-grid {
+    width: 100%;
+    flex-wrap: wrap;
+    margin: auto;
+    gap: 12px;
+    min-height: 0;
+  }
+  .browser-input .profile-grid .profile-card {
+    width: clamp(128px, 14vw, 176px);
+    padding: 8px;
+  }
+  .browser-input .profile-grid .profile-card .profile-avatar-ring {
+    width: clamp(88px, 10vw, 124px);
+    height: clamp(88px, 10vw, 124px);
+  }
+  .browser-input .profile-grid .profile-card .profile-avatar {
+    width: 92%;
+    height: 92%;
+  }
+  .browser-input .profile-grid .profile-name {
+    font-size: 17px;
+    margin-top: 8px;
+  }
+  .browser-input .profile-grid .profile-badge {
+    font-size: 12px;
+  }
+  .browser-input .profile-grid .profile-primary-dot {
+    width: 28px;
+    height: 28px;
+    right: -4px;
+    bottom: -4px;
+    font-size: 15px;
+  }
+  .browser-input .experience-mode-options {
+    width: min(100%, 960px);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 16px;
+    margin-top: 20px;
+  }
+  .browser-input .experience-mode-screen {
+    min-height: 100%;
+  }
+  .browser-input .experience-mode-screen h1 {
+    font-size: clamp(26px, 4vw, 42px);
+  }
+  .browser-input .experience-mode-card {
+    padding: 18px;
+    font-size: 16px;
+  }
+  .browser-input .experience-mode-card strong {
+    font-size: 21px;
+  }
+  .browser-input .experience-mode-screen > p {
+    margin: 4px 0;
+    font-size: 17px;
+  }
+  .browser-input .experience-mode-logo {
+    width: min(46vw, 190px);
+  }
+
+  .browser-input .search-header {
+    display: flex;
+    gap: 10px;
+    padding: 0 16px;
+  }
+  .browser-input .search-empty-icon {
+    font-size: 72px;
+  }
+  .browser-input .search-empty-state h2 {
+    font-size: 28px;
+  }
+  .browser-input .search-empty-state p {
+    font-size: 16px;
+  }
+  .browser-input :is(.search-voice-btn, .search-discover-btn) {
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+  }
+  .browser-input .search-action-icon {
+    font-size: 26px;
+  }
+  .browser-input .search-input-field {
+    flex: 1;
+    height: 48px;
+    padding: 0 14px;
+    font-size: 18px;
+    border-radius: 14px;
+  }
+  .browser-input .search-results-title {
+    padding: 0 16px;
+    font-size: 23px;
+    line-height: 1.25;
+  }
+  .browser-input .search-results-subtitle {
+    padding: 0 16px;
+    font-size: 15px;
+  }
+  .browser-input .search-results-track {
+    padding-inline: 16px;
+    gap: 12px;
+  }
+  .browser-input .search-result-card {
+    flex-basis: clamp(124px, 16vw, 178px);
+    width: clamp(124px, 16vw, 178px);
+  }
+  .browser-input .search-result-poster-wrap {
+    height: auto;
+    aspect-ratio: 2 / 3;
+    border-radius: 14px;
+  }
+  .browser-input .search-result-name {
+    font-size: 16px;
+  }
+  .browser-input .search-result-date {
+    font-size: 14px;
+  }
+
+  .browser-input .series-detail-shell {
+    --detail-safe-x: clamp(18px, 4vw, 52px);
+    --detail-episode-safe-x: var(--detail-safe-x);
+    --detail-action-gap: 12px;
+    --detail-button-height: 50px;
+    --detail-control-size: 50px;
+    --detail-title-size: clamp(28px, 4vw, 46px);
+    --detail-section-title-size: 24px;
+    --detail-label-size: 17px;
+    --detail-body-size: 17px;
+    --detail-caption-size: 15px;
+  }
+  .browser-input .series-detail-content {
+    height: 100%;
+  }
+  .browser-input .detail-hero-section {
+    height: auto;
+    min-height: min(90dvh, 760px);
+    padding-block: 70px 24px;
+  }
+  .browser-input .detail-hero-brand {
+    min-height: 0;
+  }
+  .browser-input .series-detail-logo {
+    height: clamp(72px, 17vh, 156px);
+    width: min(72vw, 380px);
+    padding-bottom: 16px;
+  }
+  .browser-input .series-detail-actions {
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .browser-input .series-detail-actions :is(.series-primary-btn, .series-secondary-btn) {
+    height: auto;
+    min-height: var(--detail-button-height);
+    line-height: 1.2;
+    padding: 12px 20px;
+    gap: 10px;
+    font-size: var(--detail-label-size);
+  }
+  .browser-input .series-circle-btn {
+    flex: none;
+    font-size: 24px;
+    padding: 0;
+  }
+  .browser-input .series-detail-actions :is(.series-btn-icon, svg) {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .browser-input :is(.series-detail-support, .series-detail-description) {
+    width: auto;
+    max-width: min(100%, 660px);
+    margin-bottom: 12px;
+    line-height: 1.5;
+  }
+  .browser-input .detail-meta-stack {
+    gap: 8px;
+  }
+  .browser-input .detail-meta-row {
+    line-height: 1.35;
+    gap: 8px;
+  }
+  .browser-input .detail-meta-row .series-imdb-badge img {
+    width: 36px;
+    height: 36px;
+  }
+
+  .browser-input .stream-route-right {
+    padding: 4vh 3vw 4vh 0;
+  }
+  .browser-input .stream-route-left {
+    padding-inline: 5vw;
+  }
+  .browser-input .stream-route-logo {
+    height: min(20vh, 160px);
+  }
+  .browser-input .stream-route-title {
+    font-size: 32px;
+  }
+  .browser-input
+    .stream-route-left
+    :is(.stream-route-subtitle, .stream-route-detail-line, .stream-route-episode-code) {
+    font-size: 17px;
+    line-height: 1.4;
+  }
+  .browser-input .stream-route-panel-header {
+    padding: 6px 4px 0;
+  }
+  .browser-input .stream-route-chip-wrap {
+    height: 68px;
+  }
+  .browser-input .stream-route-chip-track {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+  .browser-input .stream-route-chip {
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: 15px;
+  }
+  .browser-input .stream-route-chip-spinner {
+    width: 20px;
+    height: 20px;
+  }
+  .browser-input .stream-route-list {
+    padding: 14px 16px 32px;
+  }
+  .browser-input .stream-route-card-row {
+    margin-bottom: 16px;
+  }
+  .browser-input .stream-route-card {
+    padding: 14px;
+    gap: 12px;
+    border-radius: 16px;
+  }
+  .browser-input .stream-route-card-heading {
+    font-size: 17px;
+    line-height: 1.32;
+    overflow-wrap: anywhere;
+  }
+  .browser-input .stream-route-card-line {
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .browser-input .stream-route-card-side {
+    max-width: 22%;
+  }
+  .browser-input .stream-route-addon-badge {
+    width: 40px;
+    height: 40px;
+  }
+  .browser-input .stream-route-addon-name {
+    font-size: 13px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  .browser-input .qr-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: 22px;
+    padding: 24px 16px;
+  }
+  .browser-input .qr-layout > section {
+    flex: none;
+    width: 100%;
+  }
+  .browser-input .qr-logo {
+    height: 46px;
+  }
+  .browser-input .qr-brand-lockup {
+    margin: 0;
+  }
+  .browser-input .qr-copy-block {
+    display: none;
+  }
+  .browser-input .qr-server-menu-trigger {
+    top: 22px;
+    left: 16px;
+    width: 46px;
+    height: 46px;
+  }
+  .browser-input .qr-server-menu {
+    left: 16px;
+    top: 74px;
+    width: min(360px, calc(100% - 32px));
+  }
+  .browser-input .qr-card {
+    padding: 20px;
+  }
+  .browser-input .nuvio-dialog-panel {
+    padding: 20px;
+  }
+  .browser-input .nuvio-dialog-title {
+    font-size: 24px;
+  }
+  .browser-input :is(.nuvio-dialog-subtitle, .nuvio-dialog-button) {
+    font-size: 17px;
+    line-height: 1.4;
+  }
+  .browser-input .nuvio-dialog-actions {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .browser-input .nuvio-dialog-button {
+    padding: 12px 16px;
+  }
+
+  .browser-input .stream-route-content {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .browser-input .stream-route-left {
+    padding: 12px 12px 12px 70px;
+  }
+  .browser-input .stream-route-left-inner {
+    width: 100%;
+    min-height: 46px;
+    flex-flow: row wrap;
+    gap: 8px;
+    text-align: start;
+  }
+  .browser-input .stream-route-logo {
+    width: auto;
+    max-width: 46%;
+    height: 46px;
+    margin: 0;
+  }
+  .browser-input .stream-route-title {
+    font-size: 20px;
+    margin: 0;
+  }
+  .browser-input .stream-route-left .stream-route-detail-line {
+    flex: 1;
+    font-size: 14px;
+  }
+  .browser-input .stream-route-right {
+    padding: 0 8px 8px;
+  }
+}
+@media (max-width: 1440px), (max-height: 820px) {
+  .browser-input .library-main {
+    padding: 24px 14px;
+  }
+  .browser-input .library-page {
+    min-height: auto;
+  }
+  .browser-input .library-page-header {
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  .browser-input :is(.library-page-title, .library-empty-title, .settings-title) {
+    font-size: 28px;
+    line-height: 1.25;
+  }
+  .browser-input :is(.library-page-source, .library-empty-subtitle, .library-grid-title) {
+    font-size: 16px;
+    padding: 0;
+    line-height: 1.4;
+  }
+  .browser-input .library-view-mode-row {
+    overflow-x: auto;
+    gap: 8px;
+    padding: 4px;
+  }
+  .browser-input :is(.library-view-mode-button, .library-action-button, .library-picker-option) {
+    flex: none;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 15px;
+  }
+  .browser-input .library-picker-anchor {
+    min-height: 60px;
+    padding: 8px 12px;
+    border-radius: 16px;
+  }
+  .browser-input .library-picker-title {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .browser-input .library-picker-value {
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  .browser-input :is(.library-picker-icon, .library-picker-chevron) {
+    width: 20px;
+    height: 20px;
+  }
+  .browser-input .library-picker-groups {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .browser-input .library-picker-row {
+    gap: 10px;
+  }
+  .browser-input .library-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(125px, 100%), 1fr));
+    gap: 20px 12px;
+  }
+  .browser-input .library-empty-state {
+    min-height: 0;
+    padding: 30px 8px;
+  }
+
+  .browser-input .calendar-shell {
+    --calendar-side-pad: 10px;
+    --calendar-gap: 8px;
+    --home-continue-width: 200px;
+    --home-continue-height: 112px;
+  }
+  .browser-input .calendar-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .browser-input .calendar-title {
+    font-size: 21px;
+    line-height: 1.3;
+  }
+  .browser-input .calendar-updating {
+    font-size: 12px;
+  }
+  .browser-input
+    :is(.calendar-view-mode, .calendar-today-button, .calendar-next-airing, .calendar-month-arrow) {
+    min-height: 44px;
+    padding-inline: 10px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .browser-input .calendar-month-arrow {
+    min-width: 44px;
+  }
+  .browser-input :is(.calendar-view-mode, .calendar-month-arrow) svg {
+    width: 20px;
+    height: 20px;
+  }
+  .browser-input :is(.calendar-month-title, .calendar-day-panel-title, .calendar-date-day) {
+    font-size: 17px;
+    line-height: 1.4;
+  }
+  .browser-input :is(.calendar-weekday, .calendar-date-month, .calendar-date-weekday) {
+    font-size: 12px;
+    line-height: 2;
+  }
+  .browser-input
+    :is(
+      .calendar-cell-day,
+      .calendar-day-empty-text,
+      .calendar-day-panel-subtitle,
+      .calendar-episode-name,
+      .calendar-episode-line
+    ) {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .browser-input .calendar-cell-day {
+    min-width: 26px;
+    height: 26px;
+  }
+  .browser-input .calendar-day-panel {
+    padding: 12px;
+  }
+  .browser-input .calendar-date-badge {
+    min-width: 64px;
+  }
+
+  html.browser-input .settings-shell .settings-workspace {
+    margin: 12px 12px 12px var(--legacy-sidebar-rail-width);
+    height: calc(100% - 24px);
+    width: calc(100% - var(--legacy-sidebar-rail-width) - 12px);
+    border-radius: 22px;
+    padding: 14px;
+    gap: 12px;
+  }
+  html.browser-input .settings-shell.has-modern-sidebar .settings-workspace {
+    margin: 84px 12px 12px;
+    width: calc(100% - 24px);
+    height: calc(100% - 96px);
+  }
+  html.browser-input .settings-shell:not([data-settings-style="horizon"]) .settings-workspace {
+    grid-template-columns: clamp(200px, 23vw, 300px) minmax(0, 1fr);
+  }
+  .browser-input .settings-sidebar {
+    gap: 8px;
+    padding: 0;
+  }
+  html.browser-input .settings-shell .settings-nav-item {
+    min-height: 50px;
+    padding: 0 14px;
+  }
+  .browser-input .settings-nav-leading {
+    gap: 10px;
+  }
+  .browser-input .settings-nav-icon {
+    font-size: 22px;
+    width: 24px;
+    height: 24px;
+  }
+  .browser-input
+    :is(
+      .settings-nav-label,
+      .settings-subtitle,
+      .settings-group-subtitle,
+      .settings-account-inline-note,
+      .settings-account-status-value,
+      .settings-account-status-label,
+      .settings-account-signout-label,
+      .settings-row-title,
+      .settings-row-value,
+      .settings-dialog-option
+    ) {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .browser-input :is(.settings-group-title, .settings-dialog-title) {
+    font-size: 21px;
+    line-height: 1.35;
+  }
+  .browser-input .settings-content,
+  .browser-input .settings-content-header {
+    gap: 10px;
+  }
+  .browser-input
+    :is(.settings-group-card, .settings-account-sync-overview, .settings-account-status-card) {
+    padding: 12px;
+    border-radius: 16px;
+  }
+  .browser-input .settings-action-row {
+    min-height: 56px;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 18px;
+  }
+  .browser-input :is(.settings-row-leading-icon, .settings-row-icon) {
+    width: 24px;
+    height: 24px;
+    font-size: 24px;
+  }
+  .browser-input .settings-row-tail {
+    gap: 8px;
+    max-width: 45%;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+  }
+  .browser-input :is(.settings-row-subtitle, .settings-row-description) {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .browser-input :is(.settings-dialog, .library-dialog, .profile-editor-dialog) {
+    max-width: 94vw;
+    max-height: 92dvh;
+    padding: 18px;
+    overflow: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .browser-input .calendar-content {
+    overflow-y: auto;
+  }
+  .browser-input .calendar-month-view {
+    flex-direction: column;
+    min-height: 540px;
+  }
+  .browser-input .calendar-month-main {
+    flex: 1 0 350px;
+  }
+  .browser-input .calendar-day-panel {
+    width: 100%;
+    flex: 1 0 166px;
+  }
+  .browser-input .calendar-month-nav {
+    flex-wrap: wrap;
+  }
+  .browser-input .calendar-updating {
+    width: 0;
+    overflow: hidden;
+  }
+  .browser-input .calendar-view-mode svg {
+    display: none;
+  }
+  html.browser-input .settings-shell[data-settings-style] .settings-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 54px minmax(0, 1fr);
+    padding: 8px;
+  }
+  html.browser-input .settings-sidebar {
+    flex-direction: row;
+    overflow: auto hidden;
+  }
+  .browser-input .settings-nav-item {
+    flex: none;
+  }
+  .browser-input .settings-action-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .browser-input .settings-row-copy {
+    grid-column: 1 / -1;
+  }
+  .browser-input .settings-row-tail {
+    max-width: none;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+  .browser-input .settings-row-leading-icon {
+    display: none;
+  }
+  .browser-input .settings-sidebar-frame .settings-scroll-indicator,
+  .browser-input .settings-nav-chevron {
+    display: none;
+  }
+  .browser-input
+    :is(
+      .settings-account-status-card,
+      .settings-account-sync-row,
+      .settings-account-sync-stats,
+      .settings-account-profile-badge
+    ) {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .browser-input .settings-account-status-value {
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .browser-input .settings-account-sync-stats {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .browser-input
+    :is(
+      .settings-account-stat strong,
+      .settings-account-profile-name,
+      .settings-account-sync-total-label
+    ) {
+    font-size: 16px;
+  }
+  .browser-input .settings-account-stat small {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 540px) {
+  .browser-input .profile-screen .profile-main-layer {
+    padding-block: 24px;
+    gap: 10px;
+  }
+  .browser-input .profile-brand-lockup {
+    margin-bottom: 16px;
+  }
+  .browser-input .series-detail-actions :is(.series-primary-btn, .series-secondary-btn) {
+    font-size: 15px;
+    padding-inline: 12px;
+    gap: 6px;
+  }
+}
