@@ -2,6 +2,18 @@ import { isStreamInfoKey } from "./streamInfoOverlay.js";
 import { shouldExitPostPlayOnLongBack } from "../../../core/player/postPlayBackPolicy.js";
 import * as internals from "./playerScreenContext.js";
 
+const BROWSER_SHORTCUTS = {
+  " ": "playPause",
+  k: "playPause",
+  j: "rewind",
+  l: "fastForward",
+  m: "mute",
+  f: "fullscreen",
+  "+": "volumeUp",
+  "=": "volumeUp",
+  "-": "volumeDown"
+};
+
 export function createPlayerScreenMethods71() {
   const { Router, isBackEvent, isSelectKeyCode } = internals;
 
@@ -28,6 +40,23 @@ export function createPlayerScreenMethods71() {
         }
         this.handleSubtitleSyncPanelKey(event);
         return;
+      }
+      if (this.uiRefs?.browserTools && !isBackKey) {
+        if (
+          event.ctrlKey ||
+          event.altKey ||
+          event.metaKey ||
+          event.target?.isContentEditable ||
+          event.target?.matches?.("input, textarea, select")
+        ) {
+          return;
+        }
+        const tool = event.target?.dataset?.playerTool;
+        if (tool && isSelectKeyCode(keyCode)) {
+          event.preventDefault();
+          if (!event.repeat) this.performControlAction(tool);
+          return;
+        }
       }
       if (this.isStartupErrorVisible()) {
         event?.preventDefault?.();
@@ -137,6 +166,19 @@ export function createPlayerScreenMethods71() {
         event?.preventDefault?.();
       }
       const mediaAction = this.resolveMediaAction(event);
+      const command = this.uiRefs?.browserTools && BROWSER_SHORTCUTS[event.key?.toLowerCase()];
+      if (command && !this.isDialogOpen() && !this.stillWatchingPromptVisible && !this.isExternalFrameMode()) {
+        event.preventDefault();
+        if (event.repeat && ["playPause", "mute", "fullscreen"].includes(command)) return;
+        if (this.pauseOverlayVisible) this.dismissPauseOverlay({ revealControls: true });
+        if (command === "rewind" || command === "fastForward") {
+          if (this.scrubPointerId == null) this.applyMediaAction(command, event);
+        } else {
+          this.performControlAction(command);
+        }
+        this.resetControlsAutoHide();
+        return;
+      }
       if (this.pauseOverlayVisible) {
         event?.preventDefault?.();
         event?.stopPropagation?.();
