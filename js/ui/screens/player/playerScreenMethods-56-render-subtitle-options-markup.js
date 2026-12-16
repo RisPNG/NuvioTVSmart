@@ -38,7 +38,7 @@ export function createPlayerScreenMethods56() {
 
       const optionKeys = this.getSubtitleOptionKeys(options);
       const { state, languageChanged } = this.prepareSubtitleOptionVirtualState(languageKey, optionKeys);
-      if (options.length < SUBTITLE_VIRTUALIZATION_THRESHOLD) {
+      if (this.uiRefs?.browserTools || options.length < SUBTITLE_VIRTUALIZATION_THRESHOLD) {
         state.model = null;
         state.window = null;
         state.scrollTop = 0;
@@ -110,8 +110,7 @@ export function createPlayerScreenMethods56() {
         clearTimeout(this.subtitleOptionVirtualMeasureTimer);
         this.subtitleOptionVirtualMeasureTimer = null;
       }
-      const options = this.getSubtitleOptionsForLanguage(this.getSelectedSubtitleLanguageKey());
-      if (!this.subtitleDialogVisible || options.length < SUBTITLE_VIRTUALIZATION_THRESHOLD) {
+      if (!this.subtitleDialogVisible || !this.subtitleOptionVirtualState?.window) {
         return;
       }
       this.subtitleOptionVirtualMeasureTimer = setTimeout(() => {
