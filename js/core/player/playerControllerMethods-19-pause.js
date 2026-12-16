@@ -167,6 +167,9 @@ export function createPlayerControllerMethods19() {
       return true;
     },
     stop({ forceCloudSync = true, allowCloudSync = true, flushProgress = true } = {}) {
+      this.cancelBrowserPlayback?.abort();
+      this.pendingBrowserTorrent?.abort();
+      this.currentBrowserTorrent?.abort();
       const seekTargetSeconds = this.getWebOsExactSeekTargetSeconds?.();
       this.cancelWebOsExactSeek({ pause: true });
       this.cancelProxyRedirectObservation?.();
@@ -243,6 +246,7 @@ export function createPlayerControllerMethods19() {
       this.currentPlaybackUrl = "";
       this.currentPlaybackHeaders = {};
       this.currentPlaybackMediaSourceType = null;
+      this.browserConversion = null;
       this.lastKnownDurationSeconds = 0;
       this.lastSavedProgressPositionMs = 0;
       this.playbackEngine = "none";

@@ -35,6 +35,18 @@ const CREDENTIAL_QUERY_KEYS = new Set([
 
 const CREDENTIAL_KEY_FRAGMENTS = ["token", "signature", "expires", "expiry"];
 
+export function containsPrivatePlaybackUrl(value) {
+  const text = String(value || "");
+  const origin = globalThis.location?.origin;
+  return (
+    /(?:^|[\s"'(])\/api\/(?:playback|torrent)\//.test(text) ||
+    Boolean(
+      origin &&
+      (text.includes(origin + "/api/playback/") || text.includes(origin + "/api/torrent/"))
+    )
+  );
+}
+
 /** True when the URL query carries a key that usually holds a signed or expiring credential. */
 export function hasLikelyExpiringPlaybackCredentials(url = "") {
   const value = String(url || "");

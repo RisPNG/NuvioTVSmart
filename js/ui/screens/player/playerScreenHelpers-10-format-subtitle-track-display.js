@@ -102,7 +102,7 @@ export function isMagnetUrl(value = "") {
 
 export function directPlaybackUrl(value = "") {
   const url = String(value || "").trim();
-  return url && !isMagnetUrl(url) ? url : "";
+  return url && !isMagnetUrl(url) && !/^torrent:/i.test(url) ? url : "";
 }
 
 export function streamDirectPlaybackUrl(stream = {}) {
