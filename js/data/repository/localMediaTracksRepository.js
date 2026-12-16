@@ -42,10 +42,6 @@ function buildTracksUrl(port, mediaUrl) {
   return `http://127.0.0.1:${port}/tracks/${encodeURIComponent(String(mediaUrl || "").trim())}`;
 }
 
-function buildSameOriginTracksUrl(mediaUrl) {
-  return `/tracks/${encodeURIComponent(String(mediaUrl || "").trim())}`;
-}
-
 function rememberLocalMediaServerUrl(value) {
   try {
     const parsed = new URL(String(value || ""));
@@ -339,18 +335,13 @@ export const localMediaTracksRepository = {
         return tracks;
       }
 
-      if (Platform.isBrowser()) {
-        try {
-          const payload = await fetchJson(buildSameOriginTracksUrl(targetUrl));
-          const tracks = Array.isArray(payload) ? payload : [];
-          tracksCache.set(targetUrl, {
-            tracks,
-            expiresAt: Date.now() + TRACK_CACHE_TTL_MS
-          });
-          return tracks;
-        } catch (_) {
-          // Fall back to direct localhost probing below.
-        }
+      if (Platform.isBrowser() && globalThis.__NUVIO_ENV__?.BROWSER_SERVER) {
+        const tracks = await fetchMatroskaTracks(targetUrl);
+        tracksCache.set(targetUrl, {
+          tracks,
+          expiresAt: Date.now() + TRACK_CACHE_TTL_MS
+        });
+        return tracks;
       }
 
       for (const port of getCandidatePorts()) {
