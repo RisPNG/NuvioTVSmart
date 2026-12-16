@@ -63,6 +63,7 @@ export function createPlayerScreenMethods72() {
       if (keyCode === 37 || keyCode === 39) {
         // Match Android TV: preview while holding a direction, seek on release.
         if (
+          this.scrubPointerId == null &&
           this.seekPreviewSeconds != null &&
           (!this.controlsVisible || this.controlFocusZone === "progress") &&
           !this.isExternalFrameMode() &&

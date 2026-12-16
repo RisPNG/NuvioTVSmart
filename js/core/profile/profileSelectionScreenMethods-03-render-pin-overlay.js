@@ -1,3 +1,4 @@
+import { bindCardPointerEvents } from "../../ui/components/cardPointerEvents.js";
 import * as internals from "./profileSelectionScreen.js";
 
 export function createProfileSelectionScreenMethods03() {
@@ -67,6 +68,15 @@ export function createProfileSelectionScreenMethods03() {
         `;
     },
     bindEvents() {
+      if (this.container.ownerDocument?.documentElement.classList.contains("browser-input") && !this.profilePointers) {
+        this.profilePointers = bindCardPointerEvents(this.container, {
+          selector: ".profile-card",
+          holdMs: internals.PROFILE_HOLD_DELAY_MS,
+          startHold: (card) => this.canHoldManageProfile(card) && this.startPendingProfileHold(card, true),
+          cancelHold: () => this.cancelPendingProfileHold(),
+          openMenu: (card) => this.canHoldManageProfile(card) && this.openOptionsDialog(this.getProfileById(card.dataset.profileId), true)
+        });
+      }
       const gridCards = Array.from(this.container.querySelectorAll(".profile-card"));
       gridCards.forEach((card) => {
         card.addEventListener("focus", () => this.handleFocusableFocus(card));

@@ -95,7 +95,7 @@ export function createProfileSelectionScreenMethods05() {
       this.pendingFocusKey = this.lastProfileFocusKey || "profile:1";
       this.render();
     },
-    async openOptionsDialog(profile) {
+    async openOptionsDialog(profile, fromPointer = false) {
       const mountToken = this.mountToken;
       await this.initialProfileSync;
       if (!this.isMounted || this.mountToken !== mountToken) return;
@@ -178,7 +178,7 @@ export function createProfileSelectionScreenMethods05() {
       this._optionsDialog = new NuvioDialog({
         title: t("profile_selection_options_title", {}, "Profile Options"),
         widthVw: 37.5, // 360dp / 960dp screen = 37.5vw
-        suppressEnterUntilKeyUp: true,
+        suppressEnterUntilKeyUp: !fromPointer,
         buttons,
         onDismiss: () => {
           this._optionsDialog = null;
@@ -209,7 +209,7 @@ export function createProfileSelectionScreenMethods05() {
       }
       return String(node.dataset.profileId || "") === String(pending.profileId || "");
     },
-    startPendingProfileHold(node) {
+    startPendingProfileHold(node, fromPointer = false) {
       const profileId = String(node?.dataset?.profileId || "");
       if (!profileId || profileId === "add") {
         return false;
@@ -224,7 +224,7 @@ export function createProfileSelectionScreenMethods05() {
         if (!pending || Router.getCurrent() !== "profileSelection") {
           return;
         }
-        const current = this.container?.querySelector(".profile-card.focused") || null;
+        const current = fromPointer ? node : this.container?.querySelector(".profile-card.focused") || null;
         if (!this.hasPendingProfileHold(current)) {
           return;
         }
@@ -234,7 +234,7 @@ export function createProfileSelectionScreenMethods05() {
         }
         // The hold already opened the menu: releasing the key must not activate the profile.
         this.cancelPendingProfileHold();
-        this.openOptionsDialog(profile);
+        this.openOptionsDialog(profile, fromPointer);
       }, PROFILE_HOLD_DELAY_MS);
       return true;
     },

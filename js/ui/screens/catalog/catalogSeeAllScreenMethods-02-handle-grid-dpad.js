@@ -1,4 +1,5 @@
 import { customPosterForItem, posterFallbackAttributes } from "../../../core/poster/customPoster.js";
+import { bindCardPointerEvents } from "../../components/cardPointerEvents.js";
 import * as internals from "./catalogSeeAllScreen.js";
 
 export function createCatalogSeeAllScreenMethods02() {
@@ -112,7 +113,7 @@ export function createCatalogSeeAllScreenMethods02() {
       }
       return String(node.dataset.focusKey || "") === String(pending.focusKey || "");
     },
-    startPendingPosterHold(node) {
+    startPendingPosterHold(node, fromPointer = false) {
       if (!this.isPosterHoldTarget(node)) {
         return false;
       }
@@ -122,12 +123,14 @@ export function createCatalogSeeAllScreenMethods02() {
       };
       this.pendingPosterHoldTimer = setTimeout(() => {
         this.pendingPosterHoldTimer = null;
-        const current = this.container?.querySelector(".seeall-card.focusable.focused[data-action='openDetail']") || null;
+        const current = fromPointer
+          ? node
+          : this.container?.querySelector(".seeall-card.focusable.focused[data-action='openDetail']") || null;
         if (!this.hasPendingPosterHold(current)) {
           return;
         }
         this.pendingPosterHoldTarget.holdTriggered = true;
-        void this.openPosterOptionsMenu(current);
+        void this.openPosterOptionsMenu(current, fromPointer);
       }, POSTER_HOLD_DELAY_MS);
       return true;
     },
@@ -152,7 +155,7 @@ export function createCatalogSeeAllScreenMethods02() {
       this.openDetailFromNode(node);
       return true;
     },
-    async openPosterOptionsMenu(node) {
+    async openPosterOptionsMenu(node, fromPointer = false) {
       const item = posterItemFromNode(node, this.params?.type || "movie");
       if (!item?.id) {
         return false;
@@ -192,6 +195,7 @@ export function createCatalogSeeAllScreenMethods02() {
         });
       }
       return this.posterOptionsController.open(item, {
+        fromPointer,
         focusKey: this.posterOptionsFocusKey,
         itemIndex: Number(node.dataset.itemIndex || -1)
       });
@@ -318,6 +322,12 @@ export function createCatalogSeeAllScreenMethods02() {
       }
       ScreenUtils.setInitialFocus(this.container);
     },
+    onPointerFocus(target) {
+      if (this.isPosterHoldTarget(target)) {
+        this.lastFocusedKey = target.dataset.focusKey;
+        this.rememberRowFocus(target);
+      }
+    },
     bindCardEvents() {
       this.container?.querySelectorAll(".seeall-card.focusable").forEach((node) => {
         if (node.__boundFocusHandlers) return;
@@ -337,6 +347,29 @@ export function createCatalogSeeAllScreenMethods02() {
         return;
       }
       shell.__catalogSeeAllShellBound = true;
+      if (shell.ownerDocument?.documentElement.classList.contains("browser-input")) {
+        this.posterPointers?.abort();
+        const selector = ".seeall-card.focusable";
+        this.posterPointers = bindCardPointerEvents(shell, {
+          selector,
+          holdMs: POSTER_HOLD_DELAY_MS,
+          startHold: (card) => this.startPendingPosterHold(card, true),
+          cancelHold: () => this.cancelPendingPosterHold(),
+          openMenu: (card) => this.openPosterOptionsMenu(card, true)
+        });
+        shell.addEventListener(
+          "click",
+          (event) => {
+            const card = event.target.closest(selector);
+            if (!card) return;
+            shell.querySelector(".seeall-card.focused")?.classList.remove("focused");
+            card.classList.add("focused");
+            this.onPointerFocus(card);
+            this.openDetailFromNode(card);
+          },
+          { signal: this.posterPointers.signal }
+        );
+      }
       shell.addEventListener(
         "scroll",
         () => {

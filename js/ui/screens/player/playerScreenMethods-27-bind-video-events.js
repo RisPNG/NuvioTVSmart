@@ -7,7 +7,7 @@ import { createPlayerVideoEventHandlers } from "./playerVideoEventHandlers.js";
 export function createPlayerScreenMethods27() {
   return {
     bindVideoEvents() {
-      const { PlayerController, Environment } = internals;
+      const { PlayerController, Environment, t } = internals;
       const video = PlayerController.video;
       if (!video) {
         return;
@@ -103,9 +103,48 @@ export function createPlayerScreenMethods27() {
         ["dashtrackschanged", onTrackListChanged]
       ];
 
-      bindings.forEach(([eventName, handler]) => {
-        video.addEventListener(eventName, handler);
-        this.videoListeners.push({ target: video, eventName, handler });
+      const tools = this.uiRefs?.browserTools;
+      if (tools) {
+        const volume = tools.querySelector(".player-volume");
+        const mute = tools.querySelector("[data-player-tool='mute']");
+        const fullscreen = tools.querySelector("[data-player-tool='fullscreen']");
+        const syncVolume = () => {
+          const muted = video.muted || !video.volume;
+          volume.value = muted ? 0 : Math.round(video.volume * 100);
+          mute.title = (muted ? t("player_unmute", {}, "Unmute") : t("player_mute", {}, "Mute")) + " (M)";
+          mute.firstElementChild.textContent = muted ? "volume_off" : video.volume < 0.5 ? "volume_down" : "volume_up";
+        };
+        const syncFullscreen = () => {
+          const active = Boolean(document.fullscreenElement);
+          fullscreen.title =
+            (active ? t("player_exit_fullscreen", {}, "Exit fullscreen") : t("player_fullscreen", {}, "Fullscreen")) + " (F)";
+          fullscreen.firstElementChild.textContent = active ? "fullscreen_exit" : "fullscreen";
+        };
+        fullscreen.hidden = !document.fullscreenEnabled && !video.webkitEnterFullscreen;
+        syncVolume();
+        syncFullscreen();
+        bindings.push(
+          ["volumechange", syncVolume],
+          ["fullscreenchange", syncFullscreen, document],
+          [
+            "input",
+            () => {
+              video.volume = volume.valueAsNumber / 100;
+              video.muted = !video.volume;
+              this.resetControlsAutoHide();
+            },
+            volume
+          ]
+        );
+        const scrub = (event) => this.seekProgressFromPointer(event, this.uiRefs.progressShell);
+        for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture"]) {
+          bindings.push([type, scrub, this.uiRefs.progressShell]);
+        }
+      }
+
+      bindings.forEach(([eventName, handler, target = video]) => {
+        target.addEventListener(eventName, handler);
+        this.videoListeners.push({ target, eventName, handler });
       });
 
       if (typeof window?.addEventListener === "function") {
