@@ -1,4 +1,13 @@
 import { activeStreamLinkProfile } from "../../../data/local/streamLinkCacheStore.js";
+import { SimklAuthService } from "../../../data/repository/simklAuthService.js";
+import { SimklSyncService } from "../../../data/repository/simklSyncService.js";
+import { SimklRewatchConsent } from "../../../data/repository/simklRewatchConsent.js";
+import {
+  activeRewatchSessionId,
+  isSimklRewatchPlanEligible,
+  shouldAskToStartSimklRewatch
+} from "../../../data/repository/simklRewatchMode.js";
+import { SimklRewatchMode, TraktSettingsStore } from "../../../data/local/traktSettingsStore.js";
 import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./streamScreen.js";
@@ -15,6 +24,7 @@ export function createStreamScreenMethods10() {
     isBackEvent,
     normalizeType,
     DirectDebridResolver,
+    UsenetResolver,
     WebOsEngineFsResolver,
     TizenStreamingServerResolver,
     TorrentSettingsStore,
@@ -117,13 +127,114 @@ export function createStreamScreenMethods10() {
         this.requestRender({ delayMs: 0 });
       }
     },
+    async prepareSimklRewatchPrompt(progressPercent = 0) {
+      if (!SimklAuthService.isAuthenticated()) return;
+      const mode = TraktSettingsStore.get()?.simklRewatchMode || SimklRewatchMode.OFF;
+      if (mode !== SimklRewatchMode.SEMI_AUTOMATIC) return;
+      const accountType = SimklAuthService.getCurrentAuthState().accountType;
+      if (!isSimklRewatchPlanEligible(accountType)) return;
+      const itemType = normalizeType(this.params?.itemType || "movie");
+      const isSeries = ["series", "tv", "anime"].includes(String(itemType || "").toLowerCase());
+      const season = isSeries && this.params?.season != null ? Number(this.params.season) : null;
+      const episode = isSeries && this.params?.episode != null ? Number(this.params.episode) : null;
+      const item = {
+        itemId: String(this.params?.itemId || this.params?.imdbId || "").trim(),
+        imdbId: this.params?.imdbId || this.params?.imdb_id || null,
+        tmdbId: this.params?.tmdbId ?? this.params?.tmdb_id ?? null,
+        traktId: this.params?.traktId ?? this.params?.trakt_id ?? null,
+        contentType: isSeries ? "series" : "movie",
+        itemType,
+        title: String(this.params?.itemTitle || this.params?.title || ""),
+        year: Number(this.params?.year ?? this.params?.releaseYear ?? 0) || null,
+        season,
+        episode
+      };
+      const snapshot = SimklSyncService.getSnapshot();
+      const entry = SimklSyncService.findEntry(snapshot, item);
+      const ids = SimklSyncService.externalIds(item, entry);
+      const mediaRef = {
+        contentId: String(item.itemId || item.imdbId || ""),
+        imdbId: item.imdbId || ids.imdb || null,
+        tmdbId: item.tmdbId ?? ids.tmdb ?? null,
+        ids,
+        contentType: item.contentType,
+        title: item.title,
+        episode: isSeries && episode != null ? { season, number: episode } : null
+      };
+      const runningSessionId = activeRewatchSessionId(snapshot.rewatchSessions || [], mediaRef, snapshot.entries || []);
+      if (runningSessionId != null) {
+        SimklRewatchConsent.releaseGrant(mediaRef);
+        return;
+      }
+      const priorWatch = SimklSyncService.priorWatchForMark(snapshot, item);
+      if (
+        !shouldAskToStartSimklRewatch({
+          mode,
+          accountType,
+          priorWatch,
+          nowEpochMs: Date.now(),
+          progressPercent: Number(progressPercent) || 0
+        })
+      ) {
+        return;
+      }
+      if (!SimklRewatchConsent.ask(mediaRef)) return;
+      await this.showSimklRewatchPrompt();
+    },
+    showSimklRewatchPrompt() {
+      return new Promise((resolve) => {
+        let settled = false;
+        let unsubscribe = () => {};
+        let dialog = null;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          unsubscribe();
+          dialog?.destroy?.();
+          this.simklRewatchPromptDialog = null;
+          this.cancelSimklRewatchPrompt = null;
+          resolve();
+        };
+        unsubscribe = SimklRewatchConsent.subscribe((question) => {
+          if (!question) finish();
+        });
+        dialog = new NuvioDialog({
+          title: t("rewatch_prompt_title", {}, "You already finished this title."),
+          subtitle: t("rewatch_prompt_subtitle", {}, "Start a rewatch session on Simkl?"),
+          widthVw: 54.2,
+          initialFocusIndex: 1,
+          suppressEnterUntilKeyUp: true,
+          buttons: [
+            {
+              key: "decline",
+              label: t("rewatch_prompt_dismiss", {}, "No"),
+              onAction: () => SimklRewatchConsent.decline()
+            },
+            {
+              key: "grant",
+              label: t("rewatch_prompt_confirm", {}, "Yes"),
+              onAction: () => SimklRewatchConsent.grant()
+            }
+          ],
+          onDismiss: () => SimklRewatchConsent.dismiss()
+        });
+        this.simklRewatchPromptDialog = dialog;
+        this.cancelSimklRewatchPrompt = () => {
+          if (!settled) {
+            SimklRewatchConsent.dismiss();
+            finish();
+          }
+        };
+        dialog.mount(document.body);
+      });
+    },
     async playStream(streamId, { cachedLink = null, autoSelected = false } = {}) {
       const loadToken = this.loadToken;
       const profileId = activeStreamLinkProfile();
       this.cancelAutoPlayCountdown();
       this.cancelAutoPlaySelectionWait();
       const filtered = this.getFilteredStreams();
-      const selected = filtered.find((stream) => stream.id === streamId) || filtered[0];
+      let selected = filtered.find((stream) => stream.id === streamId) || filtered[0];
       if (!selected) {
         return;
       }
@@ -131,17 +242,34 @@ export function createStreamScreenMethods10() {
         this.openP2pConsentDialog(streamId, { cachedLink, autoSelected });
         return;
       }
-      streamRepository.setLocalPluginSearchPaused(true);
-      const playerStreamCandidates = this.getFilteredStreams();
-      const itemType = normalizeType(this.params?.itemType);
-      const playerEpisodes =
-        itemType === "series" || itemType === "tv" ? (Array.isArray(this.params?.episodes) ? this.params.episodes : null) : [];
       const startFromBeginning = Boolean(this.params?.startFromBeginning);
       const routeResumeProgress = {
         positionMs: Number(this.params?.resumePositionMs || 0) || 0,
         progressPercent: this.params?.resumeProgressPercent,
         durationMs: Number(this.params?.resumeDurationMs || 0) || 0
       };
+      await this.prepareSimklRewatchPrompt(
+        !startFromBeginning && Number(routeResumeProgress.progressPercent) > 0 ? Number(routeResumeProgress.progressPercent) : 0
+      );
+      if (loadToken !== this.loadToken || Router.getCurrent() !== "stream" || profileId !== activeStreamLinkProfile()) return;
+      if (UsenetResolver?.canResolveStream?.(selected)) {
+        const resolvedUsenet = await UsenetResolver?.resolve?.(selected, {
+          season: this.params?.season ?? null,
+          episode: this.params?.episode ?? null
+        });
+        if (loadToken !== this.loadToken || Router.getCurrent() !== "stream" || profileId !== activeStreamLinkProfile()) return;
+        if (resolvedUsenet?.status !== "success" || !resolvedUsenet.stream?.url) {
+          this.showStreamToast?.(resolvedUsenet?.detail || t("usenet_playback_failed", {}, "Could not start this Usenet stream."));
+          return;
+        }
+        selected = { ...selected, ...resolvedUsenet.stream };
+        this.replaceStreamInList(selected.id, selected);
+      }
+      streamRepository.setLocalPluginSearchPaused(true);
+      const playerStreamCandidates = this.getFilteredStreams();
+      const itemType = normalizeType(this.params?.itemType);
+      const playerEpisodes =
+        itemType === "series" || itemType === "tv" ? (Array.isArray(this.params?.episodes) ? this.params.episodes : null) : [];
       const hasRouteResume = !startFromBeginning && isWatchProgressInProgress(routeResumeProgress);
       let resumePositionMs = hasRouteResume ? routeResumeProgress.positionMs : 0;
       let resumeProgressPercent = hasRouteResume ? routeResumeProgress.progressPercent : null;

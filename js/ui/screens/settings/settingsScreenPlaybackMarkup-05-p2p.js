@@ -11,7 +11,7 @@ export function renderPlaybackP2pBody(model, { essential = false } = {}) {
   const p2pUnavailableSubtitle = tizenP2pUnsupported ? t("settings_p2p_unsupported_subtitle", {}, "Not supported on this TV.") : "";
   const toggle = this.renderToggleRow({
     focusKey: "playback:p2pEnabled",
-    title: essential ? t("essential_p2p_streams", {}, "P2P streams") : t("settings_p2p_title"),
+    title: essential ? t("essential_p2p_streams", {}, "P2P streams") : t("p2p_consent_enable"),
     subtitle: tizenP2pUnsupported
       ? p2pUnavailableSubtitle
       : essential

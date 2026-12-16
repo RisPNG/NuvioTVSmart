@@ -1,5 +1,7 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
+import { autoSubtitleRenderMode } from "./playerScreenHelpers-04-format-subtitle-codec-label.js";
+import { subtitleFontIds } from "../../../core/player/subtitleFonts.js";
 import {
   HDR_BRIGHTNESS_STEP,
   isEditingHdrSubtitleStyle,
@@ -64,8 +66,9 @@ export function createPlayerScreenMethods53() {
         this.subtitleDelayMs = 0;
       } else if (controlId === "font" && delta !== 0) {
         // Android cycles the fonts both ways.
-        const fonts = SubtitleAppearance.SUBTITLE_BUILT_IN_FONTS;
-        const index = Math.max(0, fonts.indexOf(SubtitleAppearance.normalizeSubtitleFontId(style.fontId)));
+        const fonts = subtitleFontIds();
+        const normalizedFontId = SubtitleAppearance.normalizeSubtitleFontId(style.fontId);
+        const index = Math.max(0, fonts.includes(normalizedFontId) ? fonts.indexOf(normalizedFontId) : 0);
         style.fontId = fonts[(index + delta + fonts.length) % fonts.length];
       } else if (controlId === "backgroundColor" && delta !== 0) {
         const presets = SubtitleAppearance.SUBTITLE_BACKGROUND_COLOR_PRESETS;
@@ -179,6 +182,7 @@ export function createPlayerScreenMethods53() {
       this.hideSubtitleDelayOverlay({ scheduleControls: false });
       this.syncTrackState();
       this.subtitleDialogVisible = true;
+      this.clearSubtitleHoldTimers?.();
       this.beginSubtitleDialogSession();
       this.audioDialogVisible = false;
       this.speedDialogVisible = false;
@@ -205,6 +209,8 @@ export function createPlayerScreenMethods53() {
     closeSubtitleDialog() {
       this.flushPersistPlayerPresentationSettings();
       this.subtitleDialogVisible = false;
+      this.clearSubtitleHoldTimers?.();
+      this.closeSubtitleSyncPanel?.();
       this.subtitleFocusedRail = "language";
       this.subtitleFocusedLanguageKey = SUBTITLE_LANGUAGE_OFF_KEY;
       this.subtitleStyleControlSide = "minus";
@@ -279,7 +285,7 @@ export function createPlayerScreenMethods53() {
           ? typeof PlayerController.setAvPlaySubtitleTrack === "function" && PlayerController.setAvPlaySubtitleTrack(-1)
           : typeof PlayerController.setAvPlaySubtitleTrack === "function" && Number.isFinite(nativeTrackIndex)
             ? PlayerController.setAvPlaySubtitleTrack(nativeTrackIndex, {
-                renderMode: useTizenEmbeddedTextHtmlFallback ? "html" : this.subtitleRenderMode
+                renderMode: useTizenEmbeddedTextHtmlFallback ? "html" : autoSubtitleRenderMode(embeddedTrack)
               })
             : false;
       } else {

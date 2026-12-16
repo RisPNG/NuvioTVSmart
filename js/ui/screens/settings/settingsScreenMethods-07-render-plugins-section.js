@@ -3,7 +3,7 @@ import { renderMediaServersSection } from "./settingsMediaServersSection.js";
 import * as internals from "./settingsScreenContext.js";
 
 export function createSettingsScreenMethods07() {
-  const { Router, ExperienceModeStore, PluginManager, SECTION_META, t, arePluginsSupported, escapeHtml } = internals;
+  const { Router, ExperienceModeStore, PluginManager, SECTION_META, t, arePluginsSupported, escapeHtml, addonRepository } = internals;
 
   return {
     renderPluginsSection(model = {}) {
@@ -56,19 +56,24 @@ export function createSettingsScreenMethods07() {
       }
 
       const advanced = !ExperienceModeStore.isEssential();
-      if (advanced) {
+      const canEditAddons = typeof addonRepository?.canEdit === "function" ? addonRepository.canEdit() : true;
+      const showCatalogOrder = advanced && canEditAddons;
+      const showCollections = advanced;
+      if (showCatalogOrder) {
         this.actionMap.set("contentDiscovery:catalogOrder", () => Router.navigate("catalogOrder"));
+      }
+      if (showCollections) {
         this.actionMap.set("contentDiscovery:collections", () => Router.navigate("collections"));
       }
       return `
           ${this.renderSectionHeader(SECTION_META.find((item) => item.id === "contentDiscovery"))}
           <div class="settings-group-card">
-            <div class="settings-group-heading"><div class="settings-group-title">${escapeHtml(t("sources_title"))}</div></div>
+            <div class="settings-group-heading"><div class="settings-group-title">${escapeHtml(t("settings_content_discovery_section_sources", {}, "Sources"))}</div></div>
             <div class="settings-stack">
               ${this.renderActionRow({
                 focusKey: "contentDiscovery:addons",
                 title: t("addon_title", {}, "Addons"),
-                subtitle: t("settings.contentDiscovery.addonsSubtitle", {}, "Manage add-ons, catalog order, and collections"),
+                subtitle: t("settings_content_discovery_addons_list_subtitle", {}, "Install, remove, and order your add-ons"),
                 leadingIcon: "extension"
               })}
               ${this.renderActionRow({ focusKey: "contentDiscovery:servers", title: t("settings_media_servers"), subtitle: t("settings_media_servers_subtitle"), leadingIcon: "dns" })}
@@ -88,20 +93,28 @@ export function createSettingsScreenMethods07() {
             advanced
               ? `
             <div class="settings-group-card">
-              <div class="settings-group-heading"><div class="settings-group-title">${escapeHtml(t("nav_home"))}</div></div>
+              <div class="settings-group-heading"><div class="settings-group-title">${escapeHtml(t("settings_content_discovery_section_home", {}, "Home"))}</div></div>
               <div class="settings-stack">
-                ${this.renderActionRow({
-                  focusKey: "contentDiscovery:catalogOrder",
-                  title: t("addon_reorder_title"),
-                  subtitle: t("addon_reorder_subtitle"),
-                  leadingIcon: "reorder"
-                })}
-                ${this.renderActionRow({
-                  focusKey: "contentDiscovery:collections",
-                  title: t("collections_card_title"),
-                  subtitle: t("collections_card_subtitle"),
-                  leadingIcon: "folder"
-                })}
+                ${
+                  showCatalogOrder
+                    ? this.renderActionRow({
+                        focusKey: "contentDiscovery:catalogOrder",
+                        title: t("addon_reorder_title"),
+                        subtitle: t("addon_reorder_subtitle"),
+                        leadingIcon: "reorder"
+                      })
+                    : ""
+                }
+                ${
+                  showCollections
+                    ? this.renderActionRow({
+                        focusKey: "contentDiscovery:collections",
+                        title: t("collections_card_title"),
+                        subtitle: t("collections_card_subtitle"),
+                        leadingIcon: "folder"
+                      })
+                    : ""
+                }
               </div>
             </div>`
               : ""
@@ -111,19 +124,24 @@ export function createSettingsScreenMethods07() {
     renderIntegrationHub() {
       this.actionMap.set("integration:hub:debrid", () => {
         this.integrationView = "debrid";
-        this.contentFocusKey = "integration:back";
+        this.contentFocusKey = null;
       });
       this.actionMap.set("integration:hub:tmdb", () => {
         this.integrationView = "tmdb";
-        this.contentFocusKey = "integration:back";
+        this.contentFocusKey = null;
       });
       this.actionMap.set("integration:hub:mdblist", () => {
         this.integrationView = "mdblist";
-        this.contentFocusKey = "integration:back";
+        this.contentFocusKey = null;
       });
       this.actionMap.set("integration:hub:animeskip", () => {
         this.integrationView = "animeskip";
-        this.contentFocusKey = "integration:back";
+        this.contentFocusKey = null;
+      });
+      this.actionMap.set("integration:hub:usenet", () => {
+        this.integrationView = "usenet";
+        this.usenetView = "hub";
+        this.contentFocusKey = null;
       });
 
       return `
@@ -132,23 +150,33 @@ export function createSettingsScreenMethods07() {
               <div class="settings-stack">
                 ${this.renderActionRow({
                   focusKey: "integration:hub:debrid",
-                  title: t("settings.integration.debrid.label", {}, "Debrid"),
-                  subtitle: t("settings.integration.debrid.subtitle", {}, "Connect accounts for links and library access")
+                  leadingIcon: "cloud_download",
+                  title: t("debrid_title"),
+                  subtitle: t("settings_debrid_subtitle")
+                })}
+                ${this.renderActionRow({
+                  focusKey: "integration:hub:usenet",
+                  leadingIcon: "dns",
+                  title: t("usenet_title"),
+                  subtitle: t("settings_usenet_subtitle")
                 })}
                 ${this.renderActionRow({
                   focusKey: "integration:hub:tmdb",
-                  title: t("settings.integration.tmdb.label"),
-                  subtitle: t("settings.integration.tmdb.subtitle")
+                  leadingIconSrc: "assets/icons/mdblist_tmdb.svg",
+                  title: "TMDB",
+                  subtitle: t("settings_tmdb_subtitle")
                 })}
                 ${this.renderActionRow({
                   focusKey: "integration:hub:mdblist",
-                  title: t("settings.integration.mdblist.label"),
-                  subtitle: t("settings.integration.mdblist.subtitle")
+                  leadingIconSrc: "assets/icons/mdblist_logo.svg",
+                  title: t("mdblist_title"),
+                  subtitle: t("settings_mdblist_subtitle")
                 })}
                 ${this.renderActionRow({
                   focusKey: "integration:hub:animeskip",
-                  title: t("settings.integration.animeskip.label"),
-                  subtitle: t("settings.integration.animeskip.subtitle")
+                  leadingIcon: "fast_forward",
+                  title: "Anime-Skip",
+                  subtitle: t("settings_animeskip_subtitle")
                 })}
               </div>
             </div>

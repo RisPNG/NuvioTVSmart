@@ -45,7 +45,12 @@ function patchWebOsMediaRuntimeCode(code, filename) {
 
   source = require("../../tizen/runtime/proxy-redirect-report-patch.cjs")(source);
   source = require("../../tizen/runtime/playback-user-agent-fallback-patch.cjs")(source);
+  source = require("../../tizen/runtime/playback-http2-fallback-patch.cjs")(source);
   source = require("../../tizen/runtime/enginefs-cache-routes-patch.cjs")(source);
+  source = require("../../tizen/runtime/usenet-nzb-selection-patch.cjs")(source);
+  source = require("../../tizen/runtime/usenet-provider-test-patch.cjs")(source);
+  source = require("../../tizen/runtime/usenet-stats-patch.cjs")(source);
+  source = require("../../tizen/runtime/usenet-provider-tune-patch.cjs")(source);
   source = require("../../tizen/runtime/enginefs-tracks-reader-patch.cjs")(source);
   source = patchWebOsPlaybackTransport(source);
 
@@ -217,6 +222,7 @@ function installImageProxyHttpHook() {
 }
 
 function bootLocalRuntime(runtimePath) {
+  require("../../tizen/runtime/tizen-media-runtime-patch.cjs").ensureRuntimeAppDirectory();
   var restoreHttpHook = installImageProxyHttpHook();
   try {
     loadCommonJsScript(runtimePath);

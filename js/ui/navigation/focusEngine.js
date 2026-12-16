@@ -62,6 +62,11 @@ export const FocusEngine = {
   pendingPointerMoveEvent: null,
   activeKeyDownStartedAt: new Map(),
   activeBackKeyIdentities: new Set(),
+  overlayHandler: null,
+
+  setOverlayHandler(handler) {
+    this.overlayHandler = handler || null;
+  },
 
   init() {
     this.browserInput =
@@ -213,6 +218,14 @@ export const FocusEngine = {
       });
     }
 
+    const overlay = this.overlayHandler;
+    if (overlay?.isFocused?.() && overlay.handleKeyDown?.(normalizedEvent)) {
+      normalizedEvent.preventDefault();
+      normalizedEvent.stopPropagation();
+      normalizedEvent.stopImmediatePropagation();
+      return;
+    }
+
     if (
       Platform.isBackEvent({
         target: normalizedEvent.target,
@@ -246,11 +259,38 @@ export const FocusEngine = {
     }
 
     const currentScreen = Router.getCurrentScreen();
+    const isUp =
+      normalizedEvent.keyCode === 38 ||
+      String(normalizedEvent.key || "").toLowerCase() === "arrowup" ||
+      String(normalizedEvent.keyName || "").toLowerCase() === "up";
 
     if (currentScreen?.onKeyDown) {
-      Promise.resolve(currentScreen.onKeyDown(normalizedEvent)).catch((error) => {
+      let beforeFocused = null;
+      if (isUp && this.overlayHandler?.isAvailable?.()) {
+        beforeFocused =
+          currentScreen.container?.querySelector?.(".focused") || document.activeElement || null;
+      }
+      let result;
+      try {
+        result = currentScreen.onKeyDown(normalizedEvent);
+      } catch (error) {
         console.warn("Screen keydown handler failed", error);
-      });
+      }
+      if (result && typeof result.then === "function") {
+        result.catch((error) => {
+          console.warn("Screen keydown handler failed", error);
+        });
+      }
+      if (isUp && beforeFocused && this.overlayHandler?.isAvailable?.() && !hasActiveModal()) {
+        const afterFocused =
+          currentScreen.container?.querySelector?.(".focused") || document.activeElement || null;
+        if (afterFocused === beforeFocused && beforeFocused.isConnected !== false) {
+          if (this.overlayHandler.focusFromContent?.(beforeFocused)) {
+            normalizedEvent.preventDefault();
+            normalizedEvent.stopPropagation();
+          }
+        }
+      }
     }
   },
 
@@ -298,6 +338,10 @@ export const FocusEngine = {
           )
         : 0;
       this.activeKeyDownStartedAt.delete(keyIdentity);
+    }
+
+    if (this.overlayHandler?.isFocused?.()) {
+      return;
     }
 
     const currentScreen = Router.getCurrentScreen();

@@ -7,6 +7,7 @@ import { findSourceRefreshCandidate, hasLikelyExpiringPlaybackCredentials } from
 import { isSourceFallbackActive, nextSourceFallbackCandidate, sourceFallbackKey } from "../../../core/player/sourceFallback.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
+import { UsenetStartupDiagnostics } from "../../../core/usenet/usenetStartupDiagnostics.js";
 
 const EXPIRED_LINK_REFRESH_TIMEOUT_MS = 15000;
 // Android polls the joined source search 30 times, 500 ms apart.
@@ -18,6 +19,7 @@ export function createPlayerScreenMethods35() {
     streamRepository,
     TorrentSettingsStore,
     DirectDebridResolver,
+    UsenetResolver,
     WebOsEngineFsResolver,
     TizenStreamingServerResolver,
     logEngineFsDebug,
@@ -187,6 +189,31 @@ export function createPlayerScreenMethods35() {
           }
         }
 
+        if (!targetUrl && UsenetResolver?.canResolveStream?.(streamCandidate)) {
+          const result = await UsenetResolver?.resolve?.(streamCandidate, resolveContext);
+          if (!this.isActiveMountToken(mountToken)) {
+            return;
+          }
+          if (result?.status === "success" && result.stream?.url) {
+            targetUrl = result.stream.url;
+            Object.assign(streamCandidate, {
+              url: targetUrl,
+              externalUrl: null,
+              nzbStreamKey: result.stream.nzbStreamKey || streamCandidate.nzbStreamKey || null,
+              nzbPlaybackBaseUrl: result.stream.nzbPlaybackBaseUrl || streamCandidate.nzbPlaybackBaseUrl || null,
+              usenetResolved: true,
+              mimeType: result.stream.mimeType || streamCandidate.mimeType,
+              sourceType: result.stream.sourceType || streamCandidate.sourceType,
+              behaviorHints: result.stream.behaviorHints || streamCandidate.behaviorHints,
+              raw: { ...(streamCandidate.raw || {}), ...(result.stream.raw || {}) }
+            });
+          } else {
+            resolveFailureStatus = result?.status || "usenet-failed";
+            resolveFailureDetail = result?.detail || result?.error || "";
+            fallbackError = result?.detail || t("usenet_playback_failed", {}, "Could not start this Usenet stream.");
+          }
+        }
+
         if (!targetUrl && canUseP2p) {
           if (canUseEngineFs && !this.currentEngineFsStream && !this.engineFsKeepAliveToken) {
             const infoHash = getP2pInfoHash(streamCandidate);
@@ -318,6 +345,9 @@ export function createPlayerScreenMethods35() {
           return;
         }
 
+        if (streamCandidate.usenetResolved) {
+          UsenetStartupDiagnostics.markUrl(targetUrl, "prepare");
+        }
         this.streamCandidates = this.streamCandidates.map((entry) =>
           entry.id === streamCandidate.id ? { ...entry, ...streamCandidate } : entry
         );

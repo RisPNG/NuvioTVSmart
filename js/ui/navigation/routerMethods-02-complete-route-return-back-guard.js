@@ -1,5 +1,12 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./router.js";
+import { startSidebarExitTransition } from "./sidebarExitTransition.js";
+
+function notifyRouteChanged() {
+  if (typeof globalThis.dispatchEvent === "function" && typeof Event === "function") {
+    globalThis.dispatchEvent(new Event("nuvio-route-changed"));
+  }
+}
 
 export function createRouterMethods02() {
   const {
@@ -172,6 +179,9 @@ export function createRouterMethods02() {
 
       // Cleanup current
       const previousRoute = this.current;
+      if (this.current && this.current !== routeName) {
+        startSidebarExitTransition(this.routes[this.current]?.container, this.current, routeName);
+      }
       const shouldSkipPush = skipStackPush || dropCurrentRoute || NON_BACKSTACK_ROUTES.has(previousRoute);
       try {
         if (this.current && this.current !== routeName) {
@@ -195,6 +205,7 @@ export function createRouterMethods02() {
 
         this.current = routeName;
         this.currentParams = targetParams;
+        notifyRouteChanged();
         const navigationContext = this.resolveNavigationContext(routeName, this.currentParams, {
           ...options,
           previousRoute

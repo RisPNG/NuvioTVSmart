@@ -218,6 +218,7 @@ export function createPlayerScreenMethods34() {
           this.selectedManifestSubtitleTrackId = null;
           this.startupSubtitlePreferenceApplied = false;
           this.startupSubtitlePreferenceApplying = false;
+          this.userSubtitleTrackSelected = false;
           this.startupAudioPreferenceApplied = false;
           this.startupAudioPreferenceApplying = false;
           this.startupAudioFallbackApplied = false;

@@ -1,4 +1,6 @@
 import { trackingErrorMessage } from "../../components/trackingErrorMessage.js";
+import { toggleMembershipSelection } from "../../../core/tracking/trackingLibraryMembership.js";
+import { SimklSyncService } from "../../../data/repository/simklSyncService.js";
 import { ProfileManager } from "../../../core/profile/profileManager.js";
 /* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
@@ -55,6 +57,42 @@ export function createMetaDetailsScreenMethods15() {
       const progressItemsForDetail = this.resumeProgress ? [this.resumeProgress, ...allProgressItems] : allProgressItems;
       this.buildEpisodeState(progressItemsForDetail, allWatchedItems, this.enrichedWatchedState);
       this.nextEpisodeToWatch = this.computeNextEpisodeToWatch(latestProgress);
+    },
+    async setEpisodeRewatchState(episode, rewatched) {
+      if (!episode?.id || !this.isEpisodeMarkedWatched(episode)) return false;
+      const profileId = ProfileManager.getActiveProfileId();
+      const token = this.detailLoadToken;
+      const current = () => ProfileManager.getActiveProfileId() === profileId && this.detailLoadToken === token;
+      const providerIds = {
+        imdbId: resolveMetaImdbId(this.meta, this.params),
+        tmdbId: resolveMetaTmdbId(this.meta, this.params),
+        traktId: resolveMetaTraktId(this.meta, this.params)
+      };
+      const item = {
+        contentId: this.params?.itemId,
+        ...providerIds,
+        contentType: "series",
+        title: this.meta?.name || this.params?.fallbackTitle || episode.title || "Untitled",
+        season: episode.season,
+        episode: episode.episode,
+        videoId: episode.id,
+        watchedAt: Date.now()
+      };
+      try {
+        if (rewatched) {
+          await SimklSyncService.markRewatched(item);
+        } else {
+          await SimklSyncService.unmarkRewatched(item);
+        }
+      } catch (error) {
+        console.warn("Simkl rewatch update failed", error);
+      }
+      if (!current()) return false;
+      await this.refreshEpisodePlaybackState();
+      if (!current()) return false;
+      this.episodeHoldMenu = null;
+      this.syncEpisodePlaybackDom([episode]);
+      return true;
     },
     async setEpisodeWatchedState(episode, watched) {
       const profileId = ProfileManager.getActiveProfileId();
@@ -154,6 +192,10 @@ export function createMetaDetailsScreenMethods15() {
         this.closeEpisodeHoldMenu({ restoreFocus: false });
         return this.setEpisodeWatchedState(episode, !this.isEpisodeMarkedWatched(episode));
       }
+      if (option.action === "markRewatched" || option.action === "unmarkRewatched") {
+        this.closeEpisodeHoldMenu({ restoreFocus: false });
+        return this.setEpisodeRewatchState(episode, option.action === "markRewatched");
+      }
       if (option.action === "markSeasonWatched" || option.action === "markSeasonUnwatched") {
         this.closeEpisodeHoldMenu({ restoreFocus: false });
         return this.setSeasonWatchedState(episode.season, option.action === "markSeasonWatched");
@@ -196,16 +238,17 @@ export function createMetaDetailsScreenMethods15() {
       const action = String(actionOverride || "");
       if (action.startsWith("toggleLibraryList:")) {
         const key = action.slice("toggleLibraryList:".length);
-        const nextSelected = !this.libraryListMenu.membership?.[key];
-        this.libraryListMenu.membership =
-          this.libraryListMenu.sourceMode === LibrarySourceMode.SIMKL
-            ? Object.fromEntries(this.libraryListMenu.tabs.map((tab) => [tab.key, nextSelected && tab.key === key]))
-            : { ...(this.libraryListMenu.membership || {}), [key]: nextSelected };
+        const toggled = toggleMembershipSelection(this.libraryListMenu.tabs, this.libraryListMenu.membership, key);
+        this.libraryListMenu.membership = toggled.membership;
+        const wasDestructive = this.libraryListMenu.destructiveRemovalRequired;
         this.libraryListMenu.destructiveRemovalRequired = false;
-        if (this.libraryListMenu.sourceMode === LibrarySourceMode.SIMKL) {
+        if (wasDestructive) {
           this.mountLibraryListDialog();
         } else {
-          this.detailHoldDialog?.setButtonSelected?.(action, Boolean(this.libraryListMenu.membership[key]));
+          // Update the checks in place: a remount would move focus back to the first list.
+          this.libraryListMenu.tabs.forEach((tab) =>
+            this.detailHoldDialog?.setButtonSelected?.(`toggleLibraryList:${tab.key}`, Boolean(this.libraryListMenu.membership[tab.key]))
+          );
         }
         return true;
       }

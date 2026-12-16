@@ -20,8 +20,10 @@ import {
 } from "../../core/player/sourceFallback.js";
 import {
   SUBTITLE_APPEARANCE_DEFAULTS,
-  normalizeSubtitleAppearance
+  normalizeSubtitleAppearance,
+  normalizeSubtitleFontId
 } from "../../core/player/subtitleAppearance.js";
+import { SubtitleFontStore } from "../../core/player/subtitleFonts.js";
 import {
   AUTO_SYNC_DEFAULT_TOLERANCE_MS,
   AUTO_SYNC_TOLERANCE_OPTIONS_MS
@@ -36,7 +38,7 @@ const KEY = "playerSettings";
 
 export const MIN_POST_PLAY_MOVIE_THRESHOLD_PERCENT = 80;
 export const MAX_POST_PLAY_MOVIE_THRESHOLD_PERCENT = 100;
-export const DEFAULT_POST_PLAY_MOVIE_THRESHOLD_PERCENT = 90;
+export const DEFAULT_POST_PLAY_MOVIE_THRESHOLD_PERCENT = 96;
 
 const DEFAULTS = {
   autoplayNextEpisode: false,
@@ -68,7 +70,6 @@ const DEFAULTS = {
   // chapters panel. Chapters still feed skip intro when it is off.
   chaptersEnabled: false,
   chapterTitleEnabled: true,
-  subtitleRenderMode: "native",
   subtitleStyle: {
     fontSize: 100,
     textColor: "#FFFFFF",
@@ -86,7 +87,6 @@ const DEFAULTS = {
     showOnlyPreferredLanguages: false,
     autoSyncEnabled: true,
     autoSyncToleranceMs: AUTO_SYNC_DEFAULT_TOLERANCE_MS,
-    autoSyncThorough: true,
     hdrStyleEnabled: false,
     hdrTextColor: "#FFFFFF",
     hdrBrightness: HDR_BRIGHTNESS_DEFAULT,
@@ -107,7 +107,9 @@ const DEFAULTS = {
   streamReuseLastLinkEnabled: false,
   streamReuseLastLinkCacheHours: 24,
   streamAutoPlayTimeoutSeconds: 3,
-  // Android "Fallback to next matching source on failure" (device-local, not synced).
+  // Android "Fallback to next matching source on failure" (synced like Android).
+  streamAutoPlayNextEpisodeFallbackEnabled: true,
+  preloadNextEpisodeSources: false,
   streamAutoPlayFallbackOnFailure: false,
   streamAutoPlayFallbackMaxSources: SOURCE_FALLBACK_MAX_SOURCES_DEFAULT,
   streamAutoPlayFallbackStartupTimeoutSeconds: SOURCE_STARTUP_TIMEOUT_SECONDS_DEFAULT
@@ -312,6 +314,9 @@ export function normalizePlayerSettings(settings = {}) {
   subtitleStyle.verticalOffsetContract = SUBTITLE_VERTICAL_OFFSET_CONTRACT;
   subtitleStyle.textOpacity = normalizeSubtitleTextOpacity(subtitleStyle.textOpacity);
   Object.assign(subtitleStyle, normalizeSubtitleAppearance(subtitleStyle));
+  subtitleStyle.fontId = normalizeSubtitleFontId(
+    SubtitleFontStore.get().currentId(subtitleStyle.fontId)
+  );
   let preferredLanguage = normalizeSelectableSubtitleLanguageCode(
     subtitleStyle.preferredLanguage ?? persistentSettings.subtitleLanguage,
     DEFAULTS.subtitleStyle.preferredLanguage
@@ -400,6 +405,9 @@ export function normalizePlayerSettings(settings = {}) {
     streamReuseLastLinkCacheHours: normalizeReuseLastLinkCacheHours(
       persistentSettings.streamReuseLastLinkCacheHours
     ),
+    streamAutoPlayNextEpisodeFallbackEnabled:
+      persistentSettings.streamAutoPlayNextEpisodeFallbackEnabled !== false,
+    preloadNextEpisodeSources: persistentSettings.preloadNextEpisodeSources === true,
     streamAutoPlayFallbackOnFailure: persistentSettings.streamAutoPlayFallbackOnFailure === true,
     streamAutoPlayFallbackMaxSources: normalizeIntInRange(
       persistentSettings.streamAutoPlayFallbackMaxSources,
@@ -470,7 +478,6 @@ export function normalizePlayerSettings(settings = {}) {
       autoSyncEnabled: subtitleStyle.autoSyncEnabled === true,
       autoSyncToleranceMs: normalizeAutoSyncToleranceMs(subtitleStyle),
       autoSyncToleranceChosen: subtitleStyle.autoSyncToleranceChosen === true,
-      autoSyncThorough: subtitleStyle.autoSyncThorough !== false,
       hdrStyleEnabled: subtitleStyle.hdrStyleEnabled === true,
       hdrTextColor: normalizeHdrTextColor(subtitleStyle.hdrTextColor),
       hdrBrightness: normalizeHdrBrightness(subtitleStyle.hdrBrightness),
