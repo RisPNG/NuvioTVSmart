@@ -73,6 +73,15 @@ test("the server serves the built app and keeps project files and unauthenticate
     const home = await rawGet(port, "/");
     assert.equal(home.statusCode, 200);
     assert.match(home.body, /boot-guard\.js/);
+    const assetBase = new URL(home.body.match(/<base href="([^"]+)"/)[1], "http://localhost/");
+    assert.notEqual(assetBase.pathname, "/");
+    for (const file of ["boot-guard.js", "core-js.bundle.js", "app.bundle.js", "css/bundle.css"]) {
+      const asset = await rawGet(port, new URL(file, assetBase).pathname);
+      assert.equal(asset.statusCode, 200);
+      assert.ok(asset.body.length);
+    }
+    assert.equal((await rawGet(port, assetBase.pathname + "local.properties")).statusCode, 404);
+    assert.equal((await rawGet(port, "/index.html")).body, home.body);
     const malformed = await rawGet(port, "/%E0%A4%A");
     assert.equal(malformed.statusCode, 400, "Malformed percent-encoding must return 400");
 
