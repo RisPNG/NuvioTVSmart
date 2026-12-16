@@ -1,0 +1,242 @@
+html.browser-input #playerUiRoot {
+  --player-control-size: clamp(44px, 4vw, 64px);
+  --player-control-icon: clamp(24px, 2.2vw, 36px);
+  --player-controls-x: max(14px, 3vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  --player-controls-y: max(12px, 2.5vh, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  --player-overlay-title-font: clamp(20px, 2.4vw, 42px);
+  --player-overlay-body-font: clamp(16px, 1.5vw, 26px);
+  --player-overlay-small-font: clamp(13px, 1.2vw, 22px);
+  --player-overlay-label-font: clamp(14px, 1.35vw, 24px);
+  --player-overlay-step-width: clamp(44px, 5vw, 84px);
+  --player-overlay-step-height: clamp(44px, 4vw, 68px);
+  --player-overlay-step-font: clamp(20px, 2.5vw, 36px);
+  --player-panel-width: min(100%, max(500px, 48vw));
+  --player-panel-padding: clamp(14px, 2vw, 36px);
+}
+
+.player-browser-tools {
+  position: absolute;
+  z-index: 38;
+  top: var(--player-controls-y);
+  left: var(--player-controls-x);
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.player-browser-btn {
+  display: grid;
+  place-items: center;
+  width: var(--player-control-size);
+  height: var(--player-control-size);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  color: var(--player-atv-text-primary);
+  background: var(--player-background-card);
+}
+
+.player-browser-btn .material-icons {
+  font-size: var(--player-control-icon);
+}
+
+.player-browser-btn.focused {
+  background: var(--player-secondary);
+  color: var(--player-on-secondary);
+}
+
+html.browser-input .player-volume {
+  width: clamp(74px, 12vw, 144px);
+  height: var(--player-control-size);
+  accent-color: var(--player-secondary);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.player-browser-btn[hidden],
+.player-controls-overlay:is(.hidden, .modal-blocked, .pause-overlay-active) ~ .player-browser-tools,
+.player-ui-root.post-play-visible .player-browser-tools {
+  display: none;
+}
+
+:is(.player-loading-overlay, .player-modal):not(.hidden) ~ .player-browser-tools {
+  display: flex;
+}
+
+:is(.player-loading-overlay, .player-modal):not(.hidden)
+  ~ .player-browser-tools
+  > :not([data-player-tool="back"]) {
+  display: none;
+}
+
+html.browser-input .player-controls-overlay:is(.hidden, .modal-blocked, .pause-overlay-active),
+html.browser-input .player-modal.hidden {
+  visibility: hidden;
+}
+
+html.browser-input .player-modal:not(.hidden) {
+  pointer-events: auto;
+  max-height: calc(100% - var(--player-controls-y) - var(--player-control-size) - 8vh);
+}
+
+html.browser-input .player-subtitle-modal {
+  top: calc(var(--player-controls-y) + var(--player-control-size) + 8px);
+}
+
+html.browser-input .player-controls-bottom {
+  margin-top: auto;
+}
+
+html.browser-input .player-controls-row,
+html.browser-input .player-control-buttons {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 0;
+}
+
+html.browser-input .player-progress-shell {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin-top: 0;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+html.browser-input .player-progress-shell.hidden {
+  display: none;
+}
+
+html.browser-input .player-progress-track {
+  height: 6px;
+  border-radius: 5px;
+}
+
+html.browser-input .player-progress-shell.focused .player-progress-track {
+  height: 10px;
+}
+
+html.browser-input .player-progress-shell:active .player-progress-fill {
+  transition: none;
+}
+
+html.browser-input .player-title {
+  font-size: var(--player-overlay-title-font);
+}
+
+html.browser-input .player-clock,
+html.browser-input .player-time-label,
+html.browser-input .player-subtitle-rail-heading,
+html.browser-input .player-sources-top-btn,
+html.browser-input .player-sources-filter,
+html.browser-input .player-skip-intro-label {
+  font-size: var(--player-overlay-label-font);
+}
+
+html.browser-input .player-time-label {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+html.browser-input .player-ends-at {
+  font-size: var(--player-overlay-small-font);
+}
+
+html.browser-input .player-sources-top-btn,
+html.browser-input .player-sources-filter,
+html.browser-input .player-skip-intro-content {
+  min-height: 44px;
+  padding-inline: 12px;
+}
+
+html.browser-input .player-speed-modal {
+  width: clamp(260px, 32vw, 480px);
+  padding: 16px;
+}
+
+html.browser-input .player-subtitle-options-rail > .player-dialog-item {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 80px;
+}
+
+@media (max-width: 900px) {
+  html.browser-input .player-subtitle-modal,
+  html.browser-input .player-audio-modal {
+    left: var(--player-controls-x);
+    width: calc(100% - 2 * var(--player-controls-x));
+    top: calc(var(--player-controls-y) + var(--player-control-size) + 8px);
+    bottom: 8%;
+    height: auto;
+  }
+
+  html.browser-input .player-audio-controls-list {
+    width: auto;
+  }
+
+  html.browser-input .player-subtitle-overlay-grid {
+    grid-template-columns: minmax(130px, 1fr) minmax(200px, 1.6fr) minmax(235px, 1.4fr);
+    overflow-x: auto;
+    column-gap: 10px;
+  }
+
+  html.browser-input .player-subtitle-rail {
+    overscroll-behavior-x: auto;
+  }
+
+  html.browser-input .player-subtitle-source-chip,
+  html.browser-input .player-subtitle-language-count,
+  html.browser-input .player-subtitle-format-badge {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  html.browser-input .player-subtitle-delay-panel {
+    width: min(94vw, 540px);
+  }
+
+  html.browser-input .player-sources-header,
+  html.browser-input .player-sources-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 550px) {
+  html.browser-input .player-audio-overlay-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  html.browser-input .player-audio-controls-list {
+    max-height: 30vh;
+  }
+
+  html.browser-input .player-controls-top {
+    display: none;
+  }
+
+  html.browser-input .player-time-label {
+    order: -1;
+    width: 100%;
+    padding-left: 6px;
+  }
+
+  html.browser-input .player-control-buttons {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-height: 480px) {
+  html.browser-input .player-meta-secondary,
+  html.browser-input .player-playback-badges {
+    display: none;
+  }
+
+  html.browser-input .player-title,
+  html.browser-input .player-subtitle {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}

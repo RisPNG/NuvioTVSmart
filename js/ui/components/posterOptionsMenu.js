@@ -96,6 +96,7 @@ export async function createPosterOptionsState(item, options = {}) {
       (await savedLibraryRepository.isSaved(item.id).catch(() => false)),
     isWatched: isTitleItemWatched(item, buildWatchedTitleIdSet(projectedWatchedItems)),
     optionIndex: 0,
+    fromPointer: Boolean(options.fromPointer),
     focusKey: options.focusKey || "",
     itemIndex: Number.isFinite(Number(options.itemIndex)) ? Number(options.itemIndex) : -1
   };
@@ -323,7 +324,7 @@ export class PosterOptionsDialogController {
       title: item.title || item.name || item.id || "Untitled",
       subtitle: t("home_poster_dialog_subtitle", {}, "Title actions"),
       widthVw: 37.5,
-      suppressEnterUntilKeyUp: true,
+      suppressEnterUntilKeyUp: !this.state.fromPointer,
       buttons: options.map((option) => ({
         label: option.label,
         key: option.action,

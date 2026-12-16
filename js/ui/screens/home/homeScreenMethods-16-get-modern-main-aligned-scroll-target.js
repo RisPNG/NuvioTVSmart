@@ -167,9 +167,13 @@ export function createHomeScreenMethods16() {
       const inset = this.getRowFocusInset();
       const visibleTop = mainRect.top + inset;
       const visibleBottom = mainRect.bottom - 24;
+      if (this.container.ownerDocument?.documentElement.classList.contains("browser-input")) {
+        const card = node.getBoundingClientRect();
+        if (card.right <= mainRect.left || card.left >= mainRect.right) return false;
+      }
       return anchorRect.bottom > visibleTop && anchorRect.top < visibleBottom;
     },
-    resolveBestVisibleNodeForRow(rowNodes = []) {
+    resolveBestVisibleNodeForRow(rowNodes = [], { preferRemembered = true } = {}) {
       if (!Array.isArray(rowNodes) || !rowNodes.length) {
         return null;
       }
@@ -196,12 +200,12 @@ export function createHomeScreenMethods16() {
           }
           return left.distance - right.distance;
         });
-      if (preferred && visibleNodes.some((entry) => entry.node === preferred)) {
+      if (preferRemembered && preferred && visibleNodes.some((entry) => entry.node === preferred)) {
         return preferred;
       }
       return visibleNodes[0]?.node || preferred || rowNodes[0] || null;
     },
-    syncMainFocusToViewport({ suppressFlows = false } = {}) {
+    syncMainFocusToViewport({ suppressFlows = false, track = null } = {}) {
       if (!this.container || !this.navModel?.rows?.length) {
         return null;
       }
@@ -214,7 +218,7 @@ export function createHomeScreenMethods16() {
       }
       const currentMain =
         current && this.isMainNode(current) ? current : this.container.querySelector(".home-main .focusable.focused") || null;
-      if (currentMain && this.isMainNode(currentMain) && this.isNodeWithinMainViewport(currentMain)) {
+      if (!track && currentMain && this.isMainNode(currentMain) && this.isNodeWithinMainViewport(currentMain)) {
         return currentMain;
       }
       const main = this.getHomeViewport();
@@ -226,7 +230,8 @@ export function createHomeScreenMethods16() {
       const visibleTop = mainRect.top + inset;
       const visibleBottom = mainRect.bottom - 24;
       const visibleCenter = visibleTop + Math.max(0, (visibleBottom - visibleTop) / 2);
-      const bestRow = this.navModel.rows
+      const rows = track ? this.navModel.rows.filter((row) => track.contains(row[0])) : this.navModel.rows;
+      const bestRow = rows
         .map((rowNodes) => {
           const anchor = this.getMainFocusAnchor(rowNodes[0]);
           if (!anchor) {
@@ -250,7 +255,7 @@ export function createHomeScreenMethods16() {
           }
           return left.distance - right.distance;
         })[0];
-      const target = this.resolveBestVisibleNodeForRow(bestRow?.rowNodes || []);
+      const target = this.resolveBestVisibleNodeForRow(bestRow?.rowNodes || [], { preferRemembered: !track });
       if (!(target instanceof HTMLElement)) {
         return currentMain || null;
       }
@@ -274,7 +279,7 @@ export function createHomeScreenMethods16() {
       }
       return target;
     },
-    scheduleHomeViewportFocusSync() {
+    scheduleHomeViewportFocusSync(track = null) {
       // If the sidebar is active, a home refresh must not promote a card into focus.
       if (this.isSidebarFocusActive()) {
         return;
@@ -284,10 +289,19 @@ export function createHomeScreenMethods16() {
       }
       this.homeViewportFocusSyncTimer = setTimeout(() => {
         this.homeViewportFocusSyncTimer = null;
-        if (Router.getCurrent() !== "home") {
+        if (Router.getCurrentScreen() !== this || (track && track !== this.homePointerScrollTrack)) {
           return;
         }
-        this.syncMainFocusToViewport({ suppressFlows: true });
+        const previous = this.currentFocusedNode;
+        const target = this.syncMainFocusToViewport({ suppressFlows: true, track });
+        if (
+          target &&
+          target !== previous &&
+          this.container.ownerDocument?.documentElement.classList.contains("browser-input") &&
+          this.isMainNode(target)
+        ) {
+          this.scheduleModernHeroUpdate(target);
+        }
       }, 120);
     }
   };

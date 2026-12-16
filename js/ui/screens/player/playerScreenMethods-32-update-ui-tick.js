@@ -400,6 +400,10 @@ export function createPlayerScreenMethods32() {
       }, 700);
     },
     cancelSeekPreview({ commit = false } = {}) {
+      if (this.scrubPointerId != null) {
+        this.scrubPointerId = null;
+        this.resetControlsAutoHide();
+      }
       if (commit) {
         this.commitSeekPreview();
         return;

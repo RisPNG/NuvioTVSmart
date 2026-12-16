@@ -1,6 +1,9 @@
 import { Router } from "./routerState.js";
 import { focusWithoutScroll } from "./focusWithoutScroll.js";
 import { Platform } from "../../platform/index.js";
+import { isTitanOsUserAgent } from "../../platform/titanRemote.js";
+
+const nativeControls = "#browserBack, button:not(.focusable), a[href], select, input[type=range]";
 
 // Hold detection must use when the key was pressed/released, not when a busy main thread got to the
 // event: a late keyup would otherwise turn a short OK press into a long press (Android uses key events too).
@@ -61,6 +64,8 @@ export const FocusEngine = {
   activeBackKeyIdentities: new Set(),
 
   init() {
+    this.browserInput =
+      Platform.isBrowser() && !isTitanOsUserAgent(globalThis.navigator?.userAgent);
     this.boundHandleKey = this.handleKey.bind(this);
     this.boundHandleKeyUp = this.handleKeyUp.bind(this);
     // Android drops the keys of a window that lost focus. A TV can background
@@ -79,10 +84,41 @@ export const FocusEngine = {
     window.addEventListener("blur", this.boundResetActiveKeys);
     document.addEventListener("visibilitychange", this.boundResetActiveKeysWhenHidden);
     document.addEventListener("webkitvisibilitychange", this.boundResetActiveKeysWhenHidden);
-    if (Platform.isWebOS()) {
-      document.addEventListener("mousemove", this.boundHandlePointerMove, true);
+    if (this.browserInput || Platform.isWebOS()) {
       document.addEventListener("pointermove", this.boundHandlePointerMove, true);
       document.addEventListener("click", this.boundHandlePointerClick, true);
+    }
+    if (this.browserInput) {
+      document.documentElement?.classList?.add("browser-input");
+      document.addEventListener(
+        "wheel",
+        (event) => {
+          if (
+            event.defaultPrevented ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.deltaX ||
+            !event.deltaY
+          )
+            return;
+          const track = event.target?.closest?.(
+            ".stream-route-chip-track, .library-view-mode-row, .series-season-row, .settings-sidebar"
+          );
+          if (
+            !track ||
+            track.scrollWidth <= track.clientWidth ||
+            track.scrollHeight > track.clientHeight + 1
+          )
+            return;
+          const previous = track.scrollLeft;
+          const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? track.clientWidth : 1;
+          track.scrollLeft += event.deltaY * unit;
+          if (track.scrollLeft !== previous) event.preventDefault();
+        },
+        { passive: false }
+      );
+    } else if (Platform.isWebOS()) {
+      document.addEventListener("mousemove", this.boundHandlePointerMove, true);
       document.documentElement?.classList?.add("webos-pointer-remote");
       document.body?.classList?.add("webos-pointer-remote");
     }
@@ -135,6 +171,39 @@ export const FocusEngine = {
       return;
     }
 
+    if (this.browserInput) {
+      this.pendingPointerMoveEvent = null;
+      this.lastPointerFocusTarget = null;
+      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "Tab") {
+        this.moveTabFocus(event);
+        return;
+      }
+      const target = event.target;
+      if (target?.matches?.(nativeControls) && event.key !== "Escape") return;
+      if (
+        target?.matches?.("textarea, [contenteditable=true], input") &&
+        !["Escape", "Enter", "ArrowDown", "ArrowUp"].includes(event.key)
+      )
+        return;
+      if (event.key === "/" && ["home", "library", "calendar", "search"].includes(Router.current)) {
+        event.preventDefault();
+        if (Router.current === "search") {
+          document.getElementById("searchInput")?.focus();
+        } else if (!event.repeat) {
+          void Router.navigate("search");
+        }
+        return;
+      }
+      if (event.key === " " && Router.current !== "player") {
+        const focused = Router.getCurrentScreen()?.container?.querySelector(".focusable.focused");
+        if (focused) {
+          event.preventDefault();
+          if (!event.repeat) focused.click();
+        }
+        return;
+      }
+    }
     const normalizedEvent = buildNormalizedEvent(event);
     const keyIdentity = this.getKeyIdentity(normalizedEvent);
     if (keyIdentity && (!normalizedEvent.repeat || !this.activeKeyDownStartedAt.has(keyIdentity))) {
@@ -186,6 +255,15 @@ export const FocusEngine = {
   },
 
   handleKeyUp(event) {
+    if (
+      this.browserInput &&
+      (event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        (event.target?.matches?.(nativeControls) && event.key !== "Escape"))
+    )
+      return;
     const normalizedEvent = buildNormalizedEvent(event);
     const keyIdentity = this.getKeyIdentity(normalizedEvent);
     if (
@@ -272,6 +350,48 @@ export const FocusEngine = {
     return target;
   },
 
+  moveTabFocus(event) {
+    const screen = Router.getCurrentScreen();
+    const container = screen?.container;
+    if (!container) return;
+    screen.onTabFocus?.();
+    const overlay = container.querySelector(
+      '[aria-modal="true"]:not(.hidden), .qr-server-menu, .auth-signout-confirm-dialog, .profile-pin-overlay, .profile-editor-dialog, .settings-dialog, .library-dialog, .player-modal:not(.hidden)'
+    );
+    const root = overlay?.getClientRects().length ? overlay : container;
+    const controls = Array.from(
+      root.querySelectorAll(".focusable, button, a[href], input, select, textarea")
+    ).filter(
+      (node) =>
+        !node.matches(":disabled, .disabled, .is-disabled, [aria-disabled=true], [type=hidden]") &&
+        !node.closest(
+          '[inert], [hidden], [aria-hidden="true"], .hidden, .modern-sidebar-shell:not(.expanded) .modern-sidebar-panel'
+        ) &&
+        node.getClientRects().length &&
+        getComputedStyle(node).visibility === "visible"
+    );
+    const back = document.getElementById("browserBack");
+    if (root === container && back?.getClientRects().length) controls.push(back);
+    if (!controls.length) return;
+    const focused = root.querySelector(".focusable.focused");
+    const active = controls.includes(document.activeElement) ? document.activeElement : focused;
+    const index = controls.indexOf(active);
+    const next = event.shiftKey
+      ? index <= 0
+        ? controls.length - 1
+        : index - 1
+      : (index + 1) % controls.length;
+    event.preventDefault();
+    const target = controls[next];
+    if (target === back) {
+      focusWithoutScroll(back);
+      return;
+    }
+    if (!target.hasAttribute("tabindex") && target.tabIndex < 0) target.tabIndex = -1;
+    this.focusPointerTarget(target, event);
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  },
+
   focusPointerTarget(target, event = null) {
     if (!target) {
       return false;
@@ -302,7 +422,11 @@ export const FocusEngine = {
   },
 
   handlePointerMove(event) {
-    if (!Platform.isWebOS()) {
+    if (
+      this.browserInput
+        ? event.pointerType === "touch" || event.buttons || hasActiveModal()
+        : !Platform.isWebOS()
+    ) {
       return;
     }
     this.pendingPointerMoveEvent = event;
@@ -313,7 +437,7 @@ export const FocusEngine = {
       this.pointerMoveFrame = null;
       const pendingEvent = this.pendingPointerMoveEvent;
       this.pendingPointerMoveEvent = null;
-      this.processPointerMove(pendingEvent);
+      if (pendingEvent) this.processPointerMove(pendingEvent);
     };
     if (typeof requestAnimationFrame === "function") {
       this.pointerMoveFrame = requestAnimationFrame(run);
@@ -323,12 +447,14 @@ export const FocusEngine = {
   },
 
   processPointerMove(event) {
-    if (!Platform.isWebOS()) {
+    if (!this.browserInput && !Platform.isWebOS()) {
       return;
     }
     const currentScreen = Router.getCurrentScreen();
     currentScreen?.onPointerMove?.(event);
+    if (this.browserInput && !currentScreen?.onPointerActivate) return;
     const target = this.getPointerFocusable(event);
+    if (this.browserInput && target?.matches(nativeControls)) return;
     const activeElement = document.activeElement;
     // Hover must not end an editing session while the Magic Remote travels
     // toward the system keyboard. Explicit clicks and D-pad navigation still
@@ -353,11 +479,21 @@ export const FocusEngine = {
   },
 
   handlePointerClick(event) {
-    if (!Platform.isWebOS()) {
+    if (!this.browserInput && !Platform.isWebOS()) {
       return;
     }
-    const target = this.getPointerFocusable(event);
     const currentScreen = Router.getCurrentScreen();
+    if (this.browserInput) {
+      this.pendingPointerMoveEvent = null;
+      if (
+        hasActiveModal() ||
+        event.defaultPrevented ||
+        event.target?.closest?.("#browserBack, input, textarea, select, a[href]")
+      )
+        return;
+      if (!currentScreen?.onPointerActivate && !currentScreen?.onPointerSurfaceActivate) return;
+    }
+    const target = this.getPointerFocusable(event);
     if (!target) {
       const handled = currentScreen?.onPointerSurfaceActivate?.(event?.target, event);
       if (handled && typeof handled.then === "function") {
@@ -375,7 +511,7 @@ export const FocusEngine = {
     if (hasActiveModal() && !target.closest?.(".nuvio-dialog-backdrop")) {
       return;
     }
-    this.focusPointerTarget(target, event);
+    if (!this.focusPointerTarget(target, event)) return;
     if (hasActiveModal()) {
       return;
     }
