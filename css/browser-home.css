@@ -1,0 +1,366 @@
+html.browser-input .home-shell {
+  height: 100dvh;
+  --legacy-sidebar-rail-width: clamp(60px, 6vw, 100px);
+  --legacy-sidebar-open-width: min(85vw, 312px);
+  --legacy-sidebar-padding: 8px;
+  --legacy-sidebar-item-width: calc(var(--legacy-sidebar-rail-width) - 16px);
+  --legacy-sidebar-item-expanded-width: calc(var(--legacy-sidebar-open-width) - 32px);
+  --legacy-sidebar-item-height: clamp(46px, 7vh, 76px);
+  --legacy-sidebar-item-gap: clamp(4px, 1vh, 16px);
+  --legacy-sidebar-leading-offset: 14px;
+  --legacy-sidebar-label-start: 64px;
+  --legacy-sidebar-label-end: 14px;
+  --legacy-sidebar-focus-scale: 1.04;
+  --legacy-sidebar-profile-top-gap: 8px;
+  --legacy-sidebar-profile-bottom-gap: 8px;
+  --sidebar-leading-visual-size: 36px;
+  --sidebar-icon-size: clamp(24px, 2vw, 34px);
+  --modern-sidebar-surface-width: min(84vw, 328px);
+  --modern-sidebar-surface-top: 12px;
+  --modern-sidebar-surface-left: 12px;
+  --modern-sidebar-surface-bottom: 12px;
+  --modern-sidebar-panel-padding-x: 10px;
+  --modern-sidebar-panel-padding-y: 12px;
+  --modern-sidebar-button-height: var(--legacy-sidebar-item-height);
+  --modern-sidebar-list-gap: var(--legacy-sidebar-item-gap);
+  --modern-sidebar-button-gap: 12px;
+  --modern-sidebar-pill-top: 24px;
+  --modern-sidebar-pill-left: 10px;
+  --modern-sidebar-pill-height: 48px;
+  --modern-sidebar-pill-chevron-width: 10px;
+  --modern-sidebar-pill-chevron-height: 22px;
+  --modern-sidebar-pill-chip-start: 5px;
+  --modern-sidebar-pill-chip-end: 12px;
+  --modern-sidebar-pill-chip-gap: 8px;
+}
+
+html.browser-input .home-shell.has-expanded-sidebar::before {
+  pointer-events: auto;
+}
+
+html.browser-input .legacy-sidebar-toggle {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 6;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  color: var(--text-color);
+  background: var(--bg-elevated);
+}
+
+html.browser-input .has-expanded-sidebar .legacy-sidebar-toggle {
+  display: none;
+}
+
+html.browser-input .home-sidebar,
+html.browser-input .home-main {
+  height: 100%;
+}
+
+html.browser-input .home-sidebar,
+html.browser-input .modern-sidebar-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+html.browser-input .home-nav-list,
+html.browser-input .modern-sidebar-nav-list {
+  flex: 1 0 auto;
+  transform: none;
+}
+
+html.browser-input .home-nav-item {
+  gap: 0;
+}
+
+html.browser-input .content-expanded .home-nav-item {
+  gap: 14px;
+}
+
+html.browser-input .home-profile-pill {
+  padding-left: 14px;
+}
+
+html.browser-input .home-sidebar:not(.content-expanded) .home-profile-pill {
+  width: 100%;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+html.browser-input .home-sidebar:not(.content-expanded) .home-profile-name {
+  display: none;
+}
+
+html.browser-input .modern-sidebar-panel {
+  height: calc(100% - var(--modern-sidebar-surface-top) - var(--modern-sidebar-surface-bottom));
+  min-height: 0;
+  border-radius: 28px;
+}
+
+html.browser-input .modern-sidebar-nav-item,
+html.browser-input .modern-sidebar-profile {
+  padding: 3px 12px;
+  gap: var(--modern-sidebar-button-gap);
+}
+
+html.browser-input .modern-sidebar-profile {
+  margin: 0 auto 8px;
+}
+
+html.browser-input .modern-sidebar-nav-icon-circle,
+html.browser-input .modern-sidebar-pill-icon-wrap,
+html.browser-input .modern-sidebar-profile-avatar {
+  width: var(--sidebar-leading-visual-size);
+  height: var(--sidebar-leading-visual-size);
+  padding: 0;
+}
+
+html.browser-input .modern-sidebar-nav-icon,
+html.browser-input .modern-sidebar-pill-icon {
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+}
+
+html.browser-input .home-nav-label,
+html.browser-input .home-profile-name,
+html.browser-input .modern-sidebar-nav-label,
+html.browser-input .modern-sidebar-profile-name,
+html.browser-input .modern-sidebar-pill-label {
+  font-size: clamp(16px, 1.4vw, 24px);
+  line-height: 1.4;
+}
+
+html.browser-input .home-screen-shell .home-main,
+html.browser-input .seeall-card {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html.browser-input .home-modern-hero-card[data-item-id] {
+  cursor: pointer;
+}
+
+html.browser-input .home-screen-shell .home-track {
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html.browser-input .home-screen-shell .home-track {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  html.browser-input .home-screen-shell .home-track:hover {
+    scrollbar-color: var(--text-tertiary) transparent;
+  }
+
+  html.browser-input .home-screen-shell .home-track::-webkit-scrollbar {
+    display: block;
+    height: 8px;
+  }
+
+  html.browser-input .home-sidebar .focusable:hover:not(.selected) {
+    color: var(--text-color);
+    background: var(--focus-bg);
+  }
+}
+
+html.browser-input .home-screen-shell {
+  --home-sidebar-content-offset: var(--legacy-sidebar-rail-width);
+  --home-content-start: clamp(14px, 3vw, 72px);
+  --home-track-end: var(--home-content-start);
+  --home-continue-track-end: var(--home-content-start);
+  --home-row-gap: clamp(12px, 1.3vw, 24px);
+  --home-continue-width: clamp(204px, min(60vw, 37vh), 419px);
+  --home-continue-height: calc(var(--home-continue-width) * 0.5625);
+  --modern-track-peek-extension: 0px;
+  --modern-rows-viewport-height: 56%;
+  --modern-rows-viewport-padding-bottom: 20vh;
+  --modern-hero-copy-top-safe: 16px;
+  --modern-hero-copy-bottom-gap: 18px;
+  --modern-hero-copy-gap: clamp(4px, 1vh, 14px);
+  --modern-hero-copy-max-width: min(58%, 800px);
+  --modern-hero-logo-max-height: min(14vh, 160px);
+  --modern-hero-logo-max-width: min(33vw, 440px);
+  --modern-hero-title-size: clamp(26px, 4vh, 52px);
+  --modern-hero-title-line-height: 1.2;
+  --modern-hero-meta-size: clamp(14px, 2.1vh, 24px);
+  --modern-hero-secondary-size: var(--modern-hero-meta-size);
+  --modern-hero-description-size: clamp(15px, 2vh, 24px);
+  --modern-hero-description-line-height: 1.4;
+}
+
+html.browser-input .home-screen-shell .home-main {
+  --home-modern-portrait-poster-width: min(var(--home-poster-width), 26vw, 24vh);
+  --home-modern-portrait-poster-height: calc(var(--home-modern-portrait-poster-width) * 1.5);
+  --home-modern-portrait-expanded-width: calc(var(--home-modern-portrait-poster-height) * 16 / 9);
+  --home-landscape-poster-width: var(--home-continue-width);
+  --home-landscape-poster-height: var(--home-continue-height);
+}
+
+html.browser-input .home-screen-shell.home-layout-modern .home-main {
+  overflow: hidden;
+  padding: 0;
+}
+
+html.browser-input .home-screen-shell.home-layout-modern .home-modern-hero-media::before {
+  width: 76%;
+}
+
+html.browser-input .home-screen-shell.home-layout-modern .home-modern-hero-media::after {
+  background: linear-gradient(transparent 25%, var(--bg-color) 83%);
+}
+
+html.browser-input .home-screen-shell .home-row-head {
+  margin-bottom: 12px;
+}
+
+html.browser-input .home-screen-shell .home-row-title,
+html.browser-input .home-screen-shell .home-grid-section-divider {
+  font-size: clamp(18px, 2.6vh, 32px);
+  line-height: 1.35;
+}
+
+html.browser-input .home-screen-shell .home-row-subtitle,
+html.browser-input .home-screen-shell .home-poster-subtitle {
+  font-size: clamp(13px, 1.7vh, 20px);
+  line-height: 1.3;
+}
+
+html.browser-input .home-screen-shell .home-poster-copy {
+  padding-top: 8px;
+}
+
+html.browser-input .home-screen-shell .home-poster-title,
+html.browser-input .home-screen-shell .home-continue-title {
+  font-size: clamp(15px, 2vh, 26px);
+  line-height: 1.35;
+}
+
+html.browser-input .home-screen-shell .home-continue-kicker,
+html.browser-input .home-screen-shell .home-continue-subtitle,
+html.browser-input .home-screen-shell .home-continue-badge {
+  font-size: clamp(12px, 1.65vh, 20px);
+  line-height: 1.3;
+}
+
+html.browser-input .home-screen-shell .home-continue-badge {
+  top: 12px;
+  right: 12px;
+  padding: 4px 8px;
+}
+
+html.browser-input .home-screen-shell .home-continue-copy {
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+}
+
+html.browser-input .home-screen-shell .home-modern-hero-meta-line,
+html.browser-input .home-screen-shell .home-modern-hero-secondary {
+  line-height: 1.35;
+  overflow: hidden;
+  gap: 8px;
+}
+
+html.browser-input .home-screen-shell .home-modern-rows-scroll,
+html.browser-input .home-screen-shell .home-modern-catalogs {
+  gap: clamp(18px, 3vh, 40px);
+}
+
+@media (max-width: 760px), (max-height: 560px) {
+  html.browser-input .home-screen-shell {
+    --modern-rows-viewport-height: 62%;
+    --modern-hero-copy-max-width: 100%;
+    --modern-hero-copy-right: 14px;
+    --modern-hero-logo-max-width: 62%;
+    --modern-hero-logo-max-height: 10vh;
+    --modern-hero-meta-size: 14px;
+    --modern-hero-description-size: 15px;
+    --modern-hero-media-width: 100%;
+    --home-poster-width: min(32vw, 146px);
+  }
+
+  html.browser-input .home-screen-shell .home-modern-hero-media {
+    right: 0;
+  }
+
+  html.browser-input .home-screen-shell .home-modern-hero-copy {
+    top: 60px;
+    overflow: hidden;
+  }
+
+  html.browser-input .home-screen-shell .home-modern-hero-meta-line {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  html.browser-input .home-screen-shell .home-modern-hero-meta-line > .home-hero-dot {
+    display: none;
+  }
+
+  html.browser-input .home-screen-shell .home-modern-hero-meta-group-trailing {
+    gap: 6px;
+    max-width: 100%;
+  }
+
+  html.browser-input .home-screen-shell:not(.home-layout-modern) .home-hero-card,
+  html.browser-input .home-screen-shell:not(.home-layout-modern) .home-hero-copy {
+    min-height: 38vh;
+    width: 100%;
+  }
+
+  html.browser-input .home-screen-shell:not(.home-layout-modern) .home-hero-copy {
+    padding: 60px 16px 28px;
+  }
+
+  html.browser-input .home-screen-shell:not(.home-layout-modern) .home-hero-title-text {
+    font-size: 26px;
+  }
+
+  html.browser-input .seeall-shell:not(.discover-seeall-shell) {
+    padding: 64px 16px 20px;
+  }
+
+  html.browser-input .seeall-shell .seeall-title {
+    font-size: 26px;
+  }
+
+  html.browser-input .seeall-shell .seeall-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(40vw, 150px), 1fr));
+    gap: 16px 12px;
+  }
+
+  html.browser-input .seeall-shell .seeall-card {
+    width: 100%;
+  }
+
+  html.browser-input .seeall-shell .seeall-card-poster-wrap {
+    height: auto;
+    aspect-ratio: 2 / 3;
+  }
+}
+
+@media (max-height: 560px) {
+  html.browser-input .home-screen-shell .home-modern-hero-copy {
+    top: 8px;
+    left: 90px;
+    width: 66%;
+  }
+
+  html.browser-input .home-screen-shell .home-modern-hero-secondary,
+  html.browser-input .home-screen-shell .home-hero-description {
+    display: none !important;
+  }
+}
