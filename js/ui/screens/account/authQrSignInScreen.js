@@ -87,14 +87,14 @@ function focusNode(node) {
   if (!node) {
     return;
   }
-  const scope = node.closest?.(".qr-email-form") || node.parentElement;
+  const scope = node.closest?.(".qr-layout") || node.parentElement;
   scope?.querySelectorAll?.(".focusable.focused").forEach((focusedNode) => {
     if (focusedNode !== node) {
       focusedNode.classList.remove("focused");
     }
   });
   node.classList.add("focused");
-  focusWithoutScroll(node);
+  if (document.activeElement !== node) focusWithoutScroll(node);
 }
 
 function formatDuration(millis) {
