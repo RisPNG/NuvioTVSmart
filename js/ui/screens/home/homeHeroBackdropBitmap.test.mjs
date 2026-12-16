@@ -111,11 +111,8 @@ function setup(results) {
   return { swap: context.animateHeroBackdropSwap, wrap, image };
 }
 
-// The rAF steps are setTimeout callbacks in this harness, so give the queued
-// frames and the crossfade timer room to run under a loaded test runner.
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-
-test("bitmap backdrops crossfade over the previous artwork and keep the <img> as anchor", async () => {
+test("bitmap backdrops crossfade over the previous artwork and keep the <img> as anchor", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const bitmapB = { width: 1920, height: 1080 };
   const bitmapC = { width: 1920, height: 1080 };
   const { swap, wrap, image } = setup({
@@ -124,36 +121,41 @@ test("bitmap backdrops crossfade over the previous artwork and keep the <img> as
   });
 
   swap(image, "https://img/b.webp");
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await Promise.resolve();
   const [ghost, , canvasB] = wrap.children;
   assert.ok(ghost.classList.has(GHOST), "previous <img> artwork fades out underneath");
   assert.equal(canvasB.drawn, bitmapB);
   assert.equal(image.getAttribute("src"), null, "full-size <img> decode is released");
   assert.equal(image.style.props.visibility, "hidden");
-  await settle();
+  await Promise.resolve();
+  t.mock.timers.runAll();
   assert.deepEqual(wrap.children, [image, canvasB], "ghost removed after the crossfade");
   assert.ok(!canvasB.classList.has("home-hero-backdrop-transition-enter"));
 
   swap(image, "https://img/c.webp");
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await Promise.resolve();
   assert.ok(canvasB.classList.has(GHOST), "previous canvas becomes the ghost");
   assert.equal(wrap.children.at(-1).drawn, bitmapC, "new canvas paints above the ghost");
-  await settle();
+  await Promise.resolve();
+  t.mock.timers.runAll();
   assert.equal(wrap.children.length, 2);
 
   swap(image, "https://img/c.webp");
   assert.equal(wrap.children.length, 2, "same artwork is not redrawn");
 });
 
-test("a failed bitmap decode falls back to the visible <img> layer", async () => {
+test("a failed bitmap decode falls back to the visible <img> layer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { swap, wrap, image } = setup({
     "https://img/b.webp": { loaded: true, bitmap: { width: 1, height: 1 } },
     "https://img/d.webp": { loaded: true, bitmap: null }
   });
   swap(image, "https://img/b.webp");
-  await settle();
+  await Promise.resolve();
+  t.mock.timers.runAll();
   swap(image, "https://img/d.webp", "", 0, { transitionMode: "single-layer" });
-  await settle();
+  await Promise.resolve();
+  t.mock.timers.runAll();
   assert.deepEqual(wrap.children, [image]);
   assert.equal(image.getAttribute("src"), "https://img/d.webp");
   assert.equal(image.style.props.visibility, undefined);
