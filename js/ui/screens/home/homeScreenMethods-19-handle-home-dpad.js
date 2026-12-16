@@ -1,4 +1,5 @@
 import * as internals from "./homeScreenContext.js";
+import { bindCardPointerEvents } from "../../components/cardPointerEvents.js";
 
 function scaleUiPx(value) {
   return Number(value) * (Number(globalThis.__NUVIO_WEBOS_UI_PLANE__?.scale) || 1);
@@ -158,10 +159,28 @@ export function createHomeScreenMethods19() {
 
       return false;
     },
+    unbindHomeEvents() {
+      const container = this.boundHomeEventContainer;
+      if (!container) return;
+      this.homePosterPointers?.abort();
+      this.homePosterPointers = null;
+      this.homePointerScrollTrack = null;
+      container.removeEventListener("focusin", this.boundHomeFocusInHandler);
+      container.removeEventListener("click", this.boundHomeClickHandler);
+      container.removeEventListener("mousedown", this.boundHomeMouseDownHandler);
+      container.removeEventListener("mouseup", this.boundHomeMouseUpHandler);
+      container.removeEventListener("mouseout", this.boundHomeMouseOutHandler);
+      container.removeEventListener("mousemove", this.boundHomeMouseMoveHandler);
+      container.removeEventListener("pointermove", this.boundHomeMouseMoveHandler);
+      container.removeEventListener("mouseover", this.boundHomeMouseOverHandler);
+      container.removeEventListener("wheel", this.boundHomeWheelHandler);
+      this.boundHomeEventContainer = null;
+    },
     ensureDelegatedEventsBound() {
       if (!this.container) {
         return;
       }
+      const browser = this.container.ownerDocument?.documentElement.classList.contains("browser-input");
       if (!this.boundHomeFocusInHandler) {
         this.boundHomeFocusInHandler = (event) => {
           const target = event?.target?.closest?.(".focusable");
@@ -175,8 +194,11 @@ export function createHomeScreenMethods19() {
               return;
             }
           }
+          if (browser) {
+            this.setFocusedNode(target);
+          }
           if (target.closest(".home-sidebar .focusable, .modern-sidebar-panel .focusable")) {
-            this.setSidebarExpanded(true);
+            if (!browser) this.setSidebarExpanded(true);
             return;
           }
           if (!target.closest(".home-main .focusable")) {
@@ -198,11 +220,22 @@ export function createHomeScreenMethods19() {
             event.stopPropagation?.();
             return;
           }
-          const target = event?.target?.closest?.(".home-main .focusable");
+          const target = event?.target?.closest?.(
+            browser ? ".home-main .focusable, .home-modern-hero-card[data-item-id]" : ".home-main .focusable"
+          );
           if (!target || !this.container?.contains(target)) {
             return;
           }
           this.markUserInteractionSinceHomePaint();
+          if (browser && target.classList.contains("home-modern-hero-card")) {
+            this.openDetailFromNode(target);
+            return;
+          }
+          if (browser && this.isMainNode(target)) {
+            this.setFocusedNode(target, { suppressDelegatedFocus: true });
+            this.lastMainFocus = target;
+            this.rememberMainRowFocus(target);
+          }
           const action = String(target.dataset.action || "");
           if (action === "openDetail" || action === "openCollectionFolder") {
             this.openDetailFromNode(target);
@@ -256,8 +289,10 @@ export function createHomeScreenMethods19() {
         };
       }
       if (!this.boundHomeMouseMoveHandler) {
-        this.boundHomeMouseMoveHandler = () => {
+        this.boundHomeMouseMoveHandler = (event) => {
+          if (browser && (event.pointerType === "touch" || event.buttons)) return;
           this.lastHomePointerMoveAt = Date.now();
+          if (browser) this.boundHomeMouseOverHandler(event);
         };
       }
       if (!this.boundHomeMouseOverHandler) {
@@ -282,7 +317,11 @@ export function createHomeScreenMethods19() {
           this.setFocusedNode(target, { suppressDelegatedFocus: true });
           if (this.isMainNode(target)) {
             this.lastMainFocus = target;
-            this.revealPointerHoveredRow(target);
+            if (browser) {
+              this.rememberMainRowFocus(target);
+            } else {
+              this.revealPointerHoveredRow(target);
+            }
           }
           this.syncFocusedCollectionCardState();
           this.scheduleModernHeroUpdate(target);
@@ -293,9 +332,11 @@ export function createHomeScreenMethods19() {
         this.boundHomeWheelHandler = (event) => {
           const main = this.getHomeViewport();
           const target = event?.target;
-          if (!(target instanceof HTMLElement) || !main?.contains(target)) {
+          if (event.ctrlKey || !(target instanceof HTMLElement) || !main) {
             return;
           }
+          const overHero = browser && this.layoutMode === "modern" && target.closest(".home-hero-modern");
+          if (!overHero && !main.contains(target)) return;
           this.markUserInteractionSinceHomePaint();
           // LG Magic Remote wheel events scroll the hovered element natively.
           // Consume them while the sidebar owns navigation so the background
@@ -307,31 +348,43 @@ export function createHomeScreenMethods19() {
           }
           this.cancelPendingHeroFocus();
           this.cancelFocusedPosterFlow();
+          if (browser) this.homePointerScrollTrack = target.closest(".home-track");
+          if (overHero && event.deltaY) {
+            event.preventDefault();
+            const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? main.clientHeight : 1;
+            main.scrollTop += event.deltaY * unit;
+          }
           this.scheduleHomeViewportFocusSync();
         };
       }
       if (this.boundHomeEventContainer === this.container) {
         return;
       }
-      if (this.boundHomeEventContainer) {
-        this.boundHomeEventContainer.removeEventListener("focusin", this.boundHomeFocusInHandler);
-        this.boundHomeEventContainer.removeEventListener("click", this.boundHomeClickHandler);
-        this.boundHomeEventContainer.removeEventListener("mousedown", this.boundHomeMouseDownHandler);
-        this.boundHomeEventContainer.removeEventListener("mouseup", this.boundHomeMouseUpHandler);
-        this.boundHomeEventContainer.removeEventListener("mouseout", this.boundHomeMouseOutHandler);
-        this.boundHomeEventContainer.removeEventListener("mousemove", this.boundHomeMouseMoveHandler);
-        this.boundHomeEventContainer.removeEventListener("pointermove", this.boundHomeMouseMoveHandler);
-        this.boundHomeEventContainer.removeEventListener("mouseover", this.boundHomeMouseOverHandler);
-        this.boundHomeEventContainer.removeEventListener("wheel", this.boundHomeWheelHandler);
-      }
+      this.unbindHomeEvents();
       this.container.addEventListener("focusin", this.boundHomeFocusInHandler);
       this.container.addEventListener("click", this.boundHomeClickHandler);
-      this.container.addEventListener("mousedown", this.boundHomeMouseDownHandler);
-      this.container.addEventListener("mouseup", this.boundHomeMouseUpHandler);
-      this.container.addEventListener("mouseout", this.boundHomeMouseOutHandler);
-      this.container.addEventListener("mousemove", this.boundHomeMouseMoveHandler, { passive: true });
+      if (browser) {
+        this.homePosterPointers = bindCardPointerEvents(this.container, {
+          selector: ".home-main .home-content-card.focusable",
+          holdMs: CW_HOLD_DELAY_MS,
+          startHold: (card) => {
+            this.homePointerScrollTrack = card.closest(".home-track");
+            this.markUserInteractionSinceHomePaint();
+            this.cancelModernCameraFollow({ stopAnimations: true });
+            this.cancelFocusedPosterFlow();
+            return this.startPendingContinueWatchingHold(card, true);
+          },
+          cancelHold: () => this.cancelPendingContinueWatchingHold(),
+          openMenu: (card) => this.openHoldMenuForNode(card, true)
+        });
+      } else {
+        this.container.addEventListener("mousedown", this.boundHomeMouseDownHandler);
+        this.container.addEventListener("mouseup", this.boundHomeMouseUpHandler);
+        this.container.addEventListener("mouseout", this.boundHomeMouseOutHandler);
+        this.container.addEventListener("mousemove", this.boundHomeMouseMoveHandler, { passive: true });
+        this.container.addEventListener("mouseover", this.boundHomeMouseOverHandler);
+      }
       this.container.addEventListener("pointermove", this.boundHomeMouseMoveHandler, { passive: true });
-      this.container.addEventListener("mouseover", this.boundHomeMouseOverHandler);
       this.container.addEventListener("wheel", this.boundHomeWheelHandler, { passive: false });
       this.boundHomeEventContainer = this.container;
     },
@@ -371,6 +424,9 @@ export function createHomeScreenMethods19() {
             // Scroll does not bubble. Capture row scrolling so bounded image
             // prefetch follows the visible window, independently of focus.
             const track = event.target;
+            if (track === this.homePointerScrollTrack && !this.isScrollAnimationActive(track, "x")) {
+              this.scheduleHomeViewportFocusSync(track);
+            }
             if (track?.matches?.(".home-track, .home-grid-track") && this.shouldUseBoundedHomeImageHydration()) {
               const anchor = track.querySelector(".focusable.focused") || track.querySelector(".focusable");
               if (anchor) {

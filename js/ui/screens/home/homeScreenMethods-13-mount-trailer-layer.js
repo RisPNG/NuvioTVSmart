@@ -517,8 +517,11 @@ export function createHomeScreenMethods13() {
       copy.classList.remove("has-expanded-copy");
     },
     getExpandedPosterWidth(node) {
-      if (this.layoutMode === "classic") {
-        // Classic expands to a 16:9 backdrop of the poster's height.
+      if (
+        this.layoutMode === "classic" ||
+        (node?.ownerDocument?.documentElement.classList.contains("browser-input") && !node.classList.contains("is-landscape"))
+      ) {
+        // Classic and responsive portrait posters expand to a 16:9 backdrop at the frame's height.
         return Math.round((Number(node?.querySelector?.(".home-poster-frame")?.offsetHeight || 0) * 16) / 9);
       }
       if (!node?.classList?.contains("is-landscape")) {
