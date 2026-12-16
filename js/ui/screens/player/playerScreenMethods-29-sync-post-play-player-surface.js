@@ -483,7 +483,7 @@ export function createPlayerScreenMethods29() {
         durationMs,
         Boolean(this.hasPresentedPlaybackFrame)
       );
-      const live = isLivePlayback(this, PlayerController) || this.liveDurationGrowth.grew;
+      const live = !PlayerController.browserConversion && (isLivePlayback(this, PlayerController) || this.liveDurationGrowth.grew);
       PlayerController.currentPlaybackIsLive = live;
       return live;
     },

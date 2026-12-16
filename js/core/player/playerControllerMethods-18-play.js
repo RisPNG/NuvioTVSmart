@@ -87,6 +87,8 @@ export function createPlayerControllerMethods18() {
     ) {
       this.cancelProxyRedirectObservation?.();
       this.cancelProxyRedirectObservation = null;
+      this.cancelBrowserPlayback?.abort();
+      this.cancelBrowserPlayback = null;
       if (!this.video) return;
       this.stopWebOsDtsAudioTranscode({ resetFailures: true });
       this.stopTizenDtsAudioTranscode({ resetFailures: true });
@@ -114,6 +116,7 @@ export function createPlayerControllerMethods18() {
         // native media pipeline. Keep the maximum duration for this playback only,
         // matching Android TV's lastKnownDuration contract.
         this.lastKnownDurationSeconds = 0;
+        this.browserConversion = null;
         this.lastProgressSnapshot = null;
         this.watchProgressSession = { completedKeys: new Set() };
         this.lastSavedProgressPositionMs = 0;
@@ -281,7 +284,18 @@ export function createPlayerControllerMethods18() {
           playbackUrl = directResolution.url;
           this.currentPlaybackUrl = playbackUrl;
         } else if (playbackProxy) {
-          const resolveOptions = { ...proxyOptions, forceProxy: forceTizenLocalProxy };
+          if (playbackProxy === BrowserPlaybackProxy) this.cancelBrowserPlayback = new AbortController();
+          const resolveOptions = {
+            ...proxyOptions,
+            ...(playbackProxy === BrowserPlaybackProxy
+              ? {
+                  signal: this.cancelBrowserPlayback.signal,
+                  live: this.isLivePlaybackItemType(itemType),
+                  capabilities: this.getPlaybackCapabilities()
+                }
+              : {}),
+            forceProxy: forceTizenLocalProxy
+          };
           const proxyResult = isInlineHls
             ? await resolveInlineHlsSource(playbackProxy, requestedUrl, requestHeaders, resolveOptions)
             : await playbackProxy.resolve(requestedUrl, requestHeaders, resolveOptions);
@@ -319,6 +333,14 @@ export function createPlayerControllerMethods18() {
           }
           playbackUrl = String(proxyResult?.url || requestedUrl).trim() || requestedUrl;
           if (proxyResult?.proxied && playbackProxy === BrowserPlaybackProxy) {
+            if (proxyResult.conversion) {
+              sourceType = "application/vnd.apple.mpegurl";
+              preferredEngine = this.choosePlaybackEngine(playbackUrl, sourceType, itemType);
+              await this.ensureAdaptiveLibrariesForSource(sourceType, preferredEngine);
+              if (!this.isPlaybackRequestActive(playToken, requestedUrl)) return;
+              this.currentPlaybackMediaSourceType = sourceType;
+              this.browserConversion = proxyResult.conversion;
+            }
             this.currentPlaybackUrl = playbackUrl;
             browserProxyHeaders = requestHeaders;
             requestHeaders = {};
@@ -357,18 +379,19 @@ export function createPlayerControllerMethods18() {
         }
 
         const expiringLink = findExpiringLink(requestedUrl);
-        this.expiringHlsSession = expiringLink
-          ? new ExpiringHlsSession({
-              link: expiringLink,
-              url: playbackUrl,
-              resolveUrl: async (nextUrl) => {
-                if (!routedThroughLocalProxy && !browserProxyHeaders) return nextUrl;
-                const options = Platform.isTizen() ? { playbackEngine: "hls.js", forceProxy: true } : proxyOptions;
-                return (await playbackProxy.resolve(nextUrl, browserProxyHeaders || requestHeaders, options)).url;
-              },
-              fetchPlaylist: (playlistUrl) => inspectPlaylist(playlistUrl, this.headersForHls(requestHeaders))
-            })
-          : null;
+        this.expiringHlsSession =
+          expiringLink && !this.browserConversion
+            ? new ExpiringHlsSession({
+                link: expiringLink,
+                url: playbackUrl,
+                resolveUrl: async (nextUrl) => {
+                  if (!routedThroughLocalProxy && !browserProxyHeaders) return nextUrl;
+                  const options = Platform.isTizen() ? { playbackEngine: "hls.js", forceProxy: true } : proxyOptions;
+                  return (await playbackProxy.resolve(nextUrl, browserProxyHeaders || requestHeaders, options)).url;
+                },
+                fetchPlaylist: (playlistUrl) => inspectPlaylist(playlistUrl, this.headersForHls(requestHeaders))
+              })
+            : null;
 
         if (isInlineHls && !routedThroughLocalProxy) {
           playbackUrl = normalizeInlineHlsUrl(requestedUrl);
