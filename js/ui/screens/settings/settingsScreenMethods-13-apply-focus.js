@@ -269,6 +269,18 @@ export function createSettingsScreenMethods13() {
 
       content.scrollTop += deltaY;
     },
+    onPointerFocus(target) {
+      if (target.classList.contains("settings-nav-item")) {
+        this.navIndex = Number(target.dataset.navIndex);
+        this.focusZone = "nav";
+      } else if (this.textDialog || this.optionDialog) {
+        this.focusZone = "dialog";
+        this.dialogFocusIndex = Number(target.dataset.dialogIndex || 0);
+      } else if (target.classList.contains("settings-content-focusable")) {
+        this.focusZone = "content";
+        this.contentFocusKey = target.dataset.focusKey;
+      }
+    },
     async handleClickEvent(event) {
       const target = event?.target?.closest?.(
         ".settings-nav-item, .settings-content-focusable, .settings-dialog-option, [data-text-dialog-role='field']"
@@ -278,12 +290,8 @@ export function createSettingsScreenMethods13() {
       }
 
       event?.preventDefault?.();
+      this.onPointerFocus(target);
       if (target.classList.contains("settings-nav-item")) {
-        const navIndex = Number(target.dataset.navIndex);
-        if (Number.isFinite(navIndex)) {
-          this.navIndex = clamp(navIndex, 0, Math.max(0, this.visibleSections.length - 1));
-        }
-        this.focusZone = "nav";
         await this.activateNavSelection();
         return;
       }
@@ -312,16 +320,6 @@ export function createSettingsScreenMethods13() {
           return;
         }
         return;
-      }
-
-      if (target.classList.contains("settings-dialog-option")) {
-        const dialogIndex = Number(target.dataset.dialogIndex);
-        if (Number.isFinite(dialogIndex)) {
-          this.dialogFocusIndex = dialogIndex;
-        }
-      } else {
-        this.focusZone = "content";
-        this.contentFocusKey = String(target.dataset.focusKey || this.contentFocusKey || "");
       }
 
       await this.activateFocused();

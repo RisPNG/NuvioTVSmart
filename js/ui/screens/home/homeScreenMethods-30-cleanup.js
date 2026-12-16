@@ -173,18 +173,7 @@ export function createHomeScreenMethods30() {
       this.lastHomeLazyImageHydrationAnchorRow = null;
       this.lastDirectionalKeyAtByDirection = {};
       this.homeTruncationScope = null;
-      if (this.boundHomeEventContainer) {
-        this.boundHomeEventContainer.removeEventListener("focusin", this.boundHomeFocusInHandler);
-        this.boundHomeEventContainer.removeEventListener("click", this.boundHomeClickHandler);
-        this.boundHomeEventContainer.removeEventListener("mousedown", this.boundHomeMouseDownHandler);
-        this.boundHomeEventContainer.removeEventListener("mouseup", this.boundHomeMouseUpHandler);
-        this.boundHomeEventContainer.removeEventListener("mouseout", this.boundHomeMouseOutHandler);
-        this.boundHomeEventContainer.removeEventListener("mousemove", this.boundHomeMouseMoveHandler);
-        this.boundHomeEventContainer.removeEventListener("pointermove", this.boundHomeMouseMoveHandler);
-        this.boundHomeEventContainer.removeEventListener("mouseover", this.boundHomeMouseOverHandler);
-        this.boundHomeEventContainer.removeEventListener("wheel", this.boundHomeWheelHandler);
-        this.boundHomeEventContainer = null;
-      }
+      if (this.boundHomeEventContainer) this.unbindHomeEvents();
       this.lastHomePointerMoveAt = 0;
       this.cachedModernPortraitPosterMetrics = null;
       this.cachedModernLandscapePosterMetrics = null;

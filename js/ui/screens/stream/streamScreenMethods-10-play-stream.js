@@ -235,7 +235,7 @@ export function createStreamScreenMethods10() {
       void this.loadStreams({ forceRefresh: true });
       this.render();
     },
-    onPointerFocus(target) {
+    onPointerFocus(target, event) {
       if (!target || !this.container?.contains(target)) {
         return false;
       }
@@ -245,7 +245,7 @@ export function createStreamScreenMethods10() {
       if (chipIndex >= 0) {
         this.streamUserMovedFocus = true;
         this.focusState = { zone: "filter", index: chipIndex };
-        this.focusList(chips, chipIndex);
+        this.focusElement(chipTarget, { ensureVisible: event?.type !== "pointermove" });
         return true;
       }
       const cardAction = target.closest?.("[data-stream-row][data-card-action]");
@@ -256,7 +256,7 @@ export function createStreamScreenMethods10() {
           row: Math.max(0, Number(cardAction.dataset.streamRow || 0)),
           action: String(cardAction.dataset.cardAction || "play")
         };
-        this.focusElement(cardAction);
+        this.focusElement(cardAction, { ensureVisible: event?.type !== "pointermove" });
         return true;
       }
       return false;
@@ -266,7 +266,6 @@ export function createStreamScreenMethods10() {
         return false;
       }
       const actionTarget = target.closest?.("[data-action]") || target;
-      this.onPointerFocus(actionTarget);
       const action = String(actionTarget.dataset.action || "");
       if (action === "refreshStreams") {
         this.refreshStreams();
@@ -422,6 +421,7 @@ export function createStreamScreenMethods10() {
         return;
       }
 
+      event?.preventDefault?.();
       let current = this.container.querySelector(".focusable.focused");
       if (!current && this.streamVirtualized && this.focusState?.zone === "card") {
         this.applyFocus();

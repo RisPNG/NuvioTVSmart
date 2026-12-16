@@ -79,8 +79,9 @@ export function createPlayerScreenMethods15() {
       root.className = "player-ui-root";
       root.tabIndex = -1;
 
+      let markup;
       if (this.isExternalFrameMode()) {
-        root.innerHTML = `
+        markup = `
             <div class="player-external-frame-shell">
               <iframe
                 class="player-external-frame"
@@ -99,7 +100,7 @@ export function createPlayerScreenMethods15() {
         const loadingMeta = this.getLoadingOverlayMeta();
         const osdClockEnabled = Boolean(PlayerSettingsStore.get().osdClockEnabled);
         const safeBackdropUrl = loadingMeta.backdropUrl ? escapeAttribute(loadingMeta.backdropUrl.replace(/'/g, "%27")) : "";
-        root.innerHTML = `
+        markup = `
             <div id="playerLoadingOverlay" class="player-loading-overlay">
               <div class="player-loading-backdrop"${safeBackdropUrl ? ` style="background-image:url('${safeBackdropUrl}')"` : ""}></div>
               <div class="player-loading-gradient"></div>
@@ -209,6 +210,21 @@ export function createPlayerScreenMethods15() {
           `;
       }
 
+      if (document.documentElement?.classList.contains("browser-input")) {
+        markup += `<div class="player-browser-tools">
+            <button class="player-browser-btn focusable" type="button" data-player-tool="back" title="${escapeAttribute(t("player_go_back", {}, "Back"))}">
+              <span class="material-icons" aria-hidden="true">arrow_back</span>
+            </button>
+            ${
+              this.isExternalFrameMode()
+                ? ""
+                : `<button class="player-browser-btn focusable" type="button" data-player-tool="mute" aria-keyshortcuts="M"><span class="material-icons" aria-hidden="true"></span></button>
+                   <input class="player-volume focusable" type="range" min="0" max="100" aria-label="${escapeAttribute(t("player_volume", {}, "Volume"))}" />
+                   <button class="player-browser-btn focusable" type="button" data-player-tool="fullscreen" aria-keyshortcuts="F"><span class="material-icons" aria-hidden="true"></span></button>`
+            }
+          </div>`;
+      }
+      root.innerHTML = markup;
       this.container.appendChild(root);
       this.cachePlayerUiRefs(root);
       if (!this.isExternalFrameMode()) {
@@ -236,6 +252,7 @@ export function createPlayerScreenMethods15() {
       this.uiRefs = uiRoot
         ? {
             root: uiRoot,
+            browserTools: uiRoot.querySelector(".player-browser-tools"),
             loadingOverlay: uiRoot.querySelector("#playerLoadingOverlay"),
             bufferingSpinner: uiRoot.querySelector("#playerBufferingSpinner"),
             startupErrorOverlay: uiRoot.querySelector("#playerStartupErrorOverlay"),

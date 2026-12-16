@@ -5,6 +5,7 @@ import { computeOpenSubtitlesHash } from "../../../core/player/openSubtitlesHash
 export function createPlayerScreenMethods68() {
   const {
     PlayerController,
+    t,
     subtitleRepository,
     PlayerSettingsStore,
     subtitleLabel,
@@ -187,6 +188,42 @@ export function createPlayerScreenMethods68() {
       this.resetControlsAutoHide();
     },
     performControlAction(action) {
+      if (action === "back") {
+        if (this.isDialogOpen() || this.isPostPlayVisible() || this.isStartupErrorVisible() || this.stillWatchingPromptVisible) {
+          this.consumeBackRequest();
+        } else {
+          this.navigateBackToStreamScreen();
+        }
+        return;
+      }
+
+      if (action === "fullscreen") {
+        const video = PlayerController.video;
+        if (document.fullscreenElement || document.fullscreenEnabled) {
+          const change = document.fullscreenElement ? document.exitFullscreen() : this.container.requestFullscreen();
+          change.catch(() => this.showAspectToast(t("player_fullscreen_unavailable", {}, "Fullscreen is unavailable")));
+        } else if (video.webkitEnterFullscreen) {
+          video.webkitEnterFullscreen();
+        } else {
+          this.showAspectToast(t("player_fullscreen_unavailable", {}, "Fullscreen is unavailable"));
+        }
+        return;
+      }
+
+      if (action === "mute" || action === "volumeUp" || action === "volumeDown") {
+        const video = PlayerController.video;
+        if (action === "mute") {
+          video.muted = !video.muted && video.volume > 0;
+          if (!video.volume) video.volume = 0.5;
+        } else {
+          const delta = action === "volumeUp" ? 5 : -5;
+          video.volume = clamp(Math.round(video.volume * 100) + delta, 0, 100) / 100;
+          video.muted = !video.volume;
+        }
+        this.showAspectToast(video.muted ? t("player_mute", {}, "Mute") : `${Math.round(video.volume * 100)}%`);
+        return;
+      }
+
       if (action === "playPause") {
         this.togglePause();
         this.renderControlButtons();

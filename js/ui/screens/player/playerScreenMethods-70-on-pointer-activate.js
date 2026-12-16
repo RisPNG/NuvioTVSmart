@@ -5,7 +5,12 @@ export function createPlayerScreenMethods70() {
   const { PlayerController, Router, t } = internals;
 
   return {
-    async onPointerActivate(target, event) {
+    onPointerActivate(target, event) {
+      const tool = target?.closest?.("[data-player-tool]");
+      if (tool) {
+        this.performControlAction(tool.dataset.playerTool);
+        return true;
+      }
       if (!target || this.isExternalFrameMode()) {
         return false;
       }
@@ -27,8 +32,7 @@ export function createPlayerScreenMethods70() {
       if (errorAction && this.isStartupErrorVisible()) {
         const action = String(errorAction.dataset.playerErrorAction || "");
         if (action === "playWithoutAudio") {
-          await this.playCurrentStreamWithoutAudio?.();
-          return true;
+          return this.playCurrentStreamWithoutAudio();
         }
         if (action === "back") {
           this.navigateBackToStreamScreen({ forceSourceList: true });
@@ -42,13 +46,11 @@ export function createPlayerScreenMethods70() {
       }
 
       if (target.closest?.("[data-player-pointer-action='nextEpisode']")) {
-        await this.playNextEpisode({ userInitiated: true });
-        return true;
+        return this.playNextEpisode({ userInitiated: true });
       }
 
       if (target.closest?.("[data-player-pointer-action='stillWatchingContinue']")) {
-        await this.onStillWatchingContinue();
-        return true;
+        return this.onStillWatchingContinue();
       }
 
       if (target.closest?.("[data-player-pointer-action='stillWatchingExit']")) {
@@ -57,6 +59,7 @@ export function createPlayerScreenMethods70() {
       }
 
       if (target.closest?.(".player-progress-shell")) {
+        if (this.uiRefs?.browserTools && globalThis.PointerEvent) return true;
         return this.seekProgressFromPointer(event, target);
       }
 
@@ -69,8 +72,7 @@ export function createPlayerScreenMethods70() {
 
       const sourcesNode = target.closest?.("[data-sources-zone]");
       if (sourcesNode && this.sourcesPanelVisible) {
-        await this.activateSourcesFocus();
-        return true;
+        return this.activateSourcesFocus();
       }
 
       const chaptersNode = target.closest?.("[data-chapters-action], [data-chapters-index]");
@@ -141,22 +143,11 @@ export function createPlayerScreenMethods70() {
         return true;
       }
 
-      const episodeStreamAction = target.closest?.("[data-episode-stream-action]");
-      if (episodeStreamAction && this.episodePanelVisible) {
-        await this.activateEpisodeStreamFocus();
-        return true;
-      }
-
-      const episodeStreamFilter = target.closest?.("[data-episode-stream-filter-index]");
-      if (episodeStreamFilter && this.episodePanelVisible) {
-        await this.activateEpisodeStreamFocus();
-        return true;
-      }
-
-      const episodeStreamNode = target.closest?.("[data-episode-stream-index]");
+      const episodeStreamNode = target.closest?.(
+        "[data-episode-stream-action], [data-episode-stream-filter-index], [data-episode-stream-index]"
+      );
       if (episodeStreamNode && this.episodePanelVisible) {
-        await this.activateEpisodeStreamFocus();
-        return true;
+        return this.activateEpisodeStreamFocus();
       }
 
       const episodeSeasonNode = target.closest?.("[data-episode-season-index]");
@@ -168,8 +159,7 @@ export function createPlayerScreenMethods70() {
 
       const episodeNode = target.closest?.("[data-episode-index]");
       if (episodeNode && this.episodePanelVisible) {
-        await this.playEpisodeFromPanel();
-        return true;
+        return this.playEpisodeFromPanel();
       }
 
       return false;
