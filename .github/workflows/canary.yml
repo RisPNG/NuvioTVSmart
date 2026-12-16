@@ -1,0 +1,31 @@
+name: Canary
+
+on:
+  push:
+    branches: [canary]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Lint, build, and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+
+      - name: Install dependencies
+        run: mise exec -- npm ci
+
+      - name: Lint source
+        run: mise exec -- npm run lint
+
+      - name: Build app
+        run: mise exec -- npm run build
+
+      - name: Run regression tests
+        run: mise exec -- npm test
