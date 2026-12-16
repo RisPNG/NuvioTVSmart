@@ -1,7 +1,7 @@
 import http from "node:http";
 import path from "node:path";
 import { createReadStream } from "node:fs";
-import { access, stat } from "node:fs/promises";
+import { access, readFile, stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { buildRuntimeEnvScript, readEnvProperties } from "./envProperties.mjs";
@@ -18,6 +18,7 @@ import { inspectMediaRuntime } from "../services/browser/transcode.mjs";
 
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
 const distDir = path.join(rootDir, "dist");
+const assetBase = "/tv/";
 const host = process.env.HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 12360);
 const { env } = await readEnvProperties({ rootDir });
@@ -162,7 +163,8 @@ const server = http.createServer(async (request, response) => {
       await servePlayback(request, response, pathname);
       return;
     }
-    const file = pathname === "/" ? "index.html" : pathname.slice(1);
+    const file =
+      pathname.slice(pathname.startsWith(assetBase) ? assetBase.length : 1) || "index.html";
     if (
       /[\\:\0]/.test(file) ||
       file
@@ -177,11 +179,23 @@ const server = http.createServer(async (request, response) => {
       response.end(runtime);
       return;
     }
+    if (file === "index.html") {
+      response.writeHead(200, {
+        "Content-Type": mimeTypes[".html"],
+        "Content-Length": index.length
+      });
+      response.end(index);
+      return;
+    }
     if (file === "sw.js") {
       response.writeHead(200, { "Content-Type": mimeTypes[".js"] });
-      response.end(
-        'self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", e => e.waitUntil(self.registration.unregister()));'
-      );
+      response.end(`self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate", event => event.waitUntil((async () => {
+  await self.clients.claim();
+  const keys = await caches.keys();
+  await Promise.all(keys.filter(key => key.startsWith("nuvio-app-shell-")).map(key => caches.delete(key)));
+  await self.registration.unregister();
+})()));`);
       return;
     }
     const filePath = path.join(distDir, file);
@@ -220,6 +234,13 @@ try {
   const { runBuild } = await import("./build.mjs");
   await runBuild();
 }
+
+// An earlier service worker matches cached bundles by path, ignoring query strings.
+const index = Buffer.from(
+  (await readFile(path.join(distDir, "index.html"), "utf8"))
+    .replace("<head>", `<head><base href="${assetBase}">`)
+    .replace('src="nuvio.env.js"', 'src="/nuvio.env.js"')
+);
 
 server.listen(port, host, () => {
   console.log(`Serving Nuvio TV at http://${host}:${server.address().port}/`);
