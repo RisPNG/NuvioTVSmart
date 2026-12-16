@@ -71,9 +71,10 @@ export function createAuthQrSignInScreenMethods03() {
     },
     async submitEmailLogin() {
       if (this.isLeaving || this.isEmailSubmitting) return;
-      const email = String(this.email || "").trim();
-      const password = String(this.password || "");
-      if (!email || !password) {
+      const { email, password } = this.container.querySelector("#auth-email-form").elements;
+      this.email = email.value.trim();
+      this.password = password.value;
+      if (!this.email || !this.password) {
         this.emailError = I18n.t("auth.email.required");
         this.render();
         return;
@@ -82,7 +83,8 @@ export function createAuthQrSignInScreenMethods03() {
       this.emailError = "";
       this.render();
       try {
-        await AuthManager.signInWithEmail(email, password);
+        await AuthManager.signInWithEmail(this.email, this.password);
+        this.password = "";
         LocalStore.remove(GUEST_QR_BYPASS_KEY);
         LocalStore.set("hasSeenAuthQrOnFirstLaunch", true);
         this.isSignedIn = true;
@@ -156,6 +158,7 @@ export function createAuthQrSignInScreenMethods03() {
       Router.back({ skipConsume: true });
     },
     getLeftDescription() {
+      if (this.supportsEmailAuth && !this.serverConfiguration.isCustom) return I18n.t("account_sync_description");
       if (this.isSignedIn) return I18n.t("auth.qr.leftDescriptionSignedIn");
       if (this.useEmailLogin) return I18n.t("auth.email.hint");
       return I18n.t("auth.qr.leftDescriptionSignedOut");
@@ -168,6 +171,10 @@ export function createAuthQrSignInScreenMethods03() {
     },
     async onKeyDown(event) {
       const keyCode = Number(event?.keyCode || 0);
+      if (Platform.isBrowser()) {
+        if (keyCode === 13 && event.target?.matches?.("button, #auth-password-input")) return;
+        if ((keyCode === 37 || keyCode === 39) && event.target?.matches?.(".qr-auth-input")) return;
+      }
       if (this.showSignOutConfirmation) {
         if (keyCode === 27 || keyCode === 461) {
           this.dismissSignOutConfirmation();
@@ -216,8 +223,10 @@ export function createAuthQrSignInScreenMethods03() {
       } else if (action === "back") {
         await this.handleContinueAction();
       } else if (action === "email-submit" || action === "password-input") {
+        event.preventDefault?.();
         await this.submitEmailLogin();
       } else if (action === "email-input") {
+        event.preventDefault?.();
         focusNode(this.container.querySelector("#auth-password-input"));
       }
     },
@@ -251,6 +260,7 @@ export function createAuthQrSignInScreenMethods03() {
     cleanup() {
       this.isMounted = false;
       this.isLeaving = true;
+      this.password = "";
       this.showSignOutConfirmation = false;
       this.stopIntervals();
       this.lastActivation = null;
