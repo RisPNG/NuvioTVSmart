@@ -11,7 +11,7 @@ export function canUseBrowserService() {
   );
 }
 
-export function requestBrowserService(path, payload, { signal, timeoutMs, keepalive } = {}) {
+export function requestBrowserService(path, payload, { signal, timeoutMs } = {}) {
   if (!canUseBrowserService()) {
     throw new Error("Sign in with your Nuvio account to use the browser service");
   }
@@ -20,7 +20,6 @@ export function requestBrowserService(path, payload, { signal, timeoutMs, keepal
     body: JSON.stringify(payload),
     mode: "same-origin",
     redirect: "error",
-    keepalive,
     signal,
     timeoutMs
   });
@@ -37,41 +36,9 @@ export const BrowserPlaybackProxy = {
     );
   },
 
-  async resolve(url, headers, options = {}) {
-    const source = new URL(url, globalThis.location.origin);
-    const torrent =
-      source.origin === globalThis.location.origin && source.pathname.startsWith("/api/torrent/");
-    const inspect =
-      globalThis.__NUVIO_ENV__?.MEDIA &&
-      !options.hls &&
-      !options.live &&
-      (torrent ||
-        (/^https?:$/.test(source.protocol) &&
-          source.origin !== globalThis.location.origin &&
-          !source.port));
-    const required = this.requiresProxy(url, headers, options);
-    if (!inspect && !required) return { url, proxied: false };
-    const capabilities = inspect ? options.capabilities : null;
-    const result = await requestBrowserService(
-      "/api/playback",
-      { url, headers, capabilities },
-      { signal: options.signal, timeoutMs: 30000 }
-    );
-    if (result.direct) return { url, proxied: false };
-    const playback = new URL(result.url, globalThis.location.origin);
-    const id = playback.pathname.split("/")[3];
-    options.signal?.addEventListener(
-      "abort",
-      () => {
-        if (canUseBrowserService())
-          requestBrowserService("/api/playback/close", { id }, { keepalive: true }).catch(() => {});
-      },
-      { once: true }
-    );
-    return {
-      url: playback.href,
-      proxied: true,
-      conversion: result.mode ? { url: playback.href, duration: result.duration, offset: 0 } : null
-    };
+  async resolve(url, headers, options) {
+    if (!this.requiresProxy(url, headers, options)) return { url, proxied: false };
+    const result = await requestBrowserService("/api/playback", { url, headers });
+    return { url: new URL(result.url, globalThis.location.origin).href, proxied: true };
   }
 };

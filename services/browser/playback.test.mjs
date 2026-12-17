@@ -38,7 +38,7 @@ test("a nested playlist relays relative tracks, keys and byte ranges without lea
       Authorization: "Bearer private"
     }
   };
-  const { url } = await openPlayback(source, "viewer");
+  const { url } = openPlayback(source, "viewer");
   assert.ok(!url.includes("source.test"));
   const master = await (await fetch(base + url)).text();
   const playlist = await (await fetch(base + master.trim().split("\n").at(-1))).text();
@@ -59,7 +59,7 @@ test("a nested playlist relays relative tracks, keys and byte ranges without lea
   assert.equal(requests[3].headers.referer, source.headers.Referer);
   assert.equal(requests[3].headers.range, "bytes=4-7");
   assert.equal((await fetch(base + url + "9999")).status, 404);
-  for (let i = 0; i < 4; i++) await openPlayback(source, "viewer");
+  for (let i = 0; i < 4; i++) openPlayback(source, "viewer");
   assert.equal((await fetch(base + url)).status, 404);
   assert.equal(requests.length, 4);
 });
@@ -67,7 +67,7 @@ test("a nested playlist relays relative tracks, keys and byte ranges without lea
 test("a seek can start while a long transfer is still open and idle expiry starts on disconnect", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { PassThrough } = await import("node:stream");
-  const source = await openPlayback({ url: "https://source.test/movie.mp4" }, "reader");
+  const source = openPlayback({ url: "https://source.test/movie.mp4" }, "reader");
   const video = new PassThrough();
   const ended = once(video, "close");
   const server = createServer((req, res) =>
@@ -95,7 +95,7 @@ test("a seek can start while a long transfer is still open and idle expiry start
 });
 
 test("refreshing a nested live playlist retires older segments without losing the active playlist", async (t) => {
-  const { url } = await openPlayback({ url: "https://live.test/master.m3u8" }, "live");
+  const { url } = openPlayback({ url: "https://live.test/master.m3u8" }, "live");
   let seq = 0;
   const server = createServer((req, res) =>
     servePlayback(req, res, req.url, async (url) => {

@@ -3,7 +3,8 @@ import http from "node:http";
 import https from "node:https";
 import { BlockList, isIP } from "node:net";
 
-export const blockedIPv4 = [
+const blocked = new BlockList();
+for (const [address, bits] of [
   ["0.0.0.0", 8],
   ["10.0.0.0", 8],
   ["100.64.0.0", 10],
@@ -19,9 +20,8 @@ export const blockedIPv4 = [
   ["203.0.113.0", 24],
   ["224.0.0.0", 4],
   ["240.0.0.0", 4]
-];
-const blocked = new BlockList();
-for (const [address, bits] of blockedIPv4) blocked.addSubnet(address, bits, "ipv4");
+])
+  blocked.addSubnet(address, bits, "ipv4");
 for (const [address, bits] of [
   ["2001::", 23],
   ["2001:db8::", 32],
@@ -32,7 +32,7 @@ for (const [address, bits] of [
 const globalV6 = new BlockList();
 globalV6.addSubnet("2000::", 3, "ipv6");
 
-export function isPublicAddress({ address, family }) {
+function isPublicAddress({ address, family }) {
   if (isIP(address) !== family || address.includes("%")) return false;
   if (family === 4) return !blocked.check(address, "ipv4");
   return family === 6 && globalV6.check(address, "ipv6") && !blocked.check(address, "ipv6");

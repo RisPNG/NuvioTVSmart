@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { validateHeaderValue } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { requestPublicResource } from "./network.mjs";
-import { planConversion } from "./transcode.mjs";
 
 const sessions = new Map();
 const idleMs = 15 * 60 * 1000;
@@ -19,44 +18,17 @@ const allowedHeaders = new Set([
 
 setInterval(() => {
   for (const [id, session] of sessions) {
-    if (!session.readers && session.expires <= Date.now())
-      closePlayback(id, session.userId).catch(() => {});
+    if (!session.readers && session.expires <= Date.now()) sessions.delete(id);
   }
 }, 60000).unref();
 
-export function parseByteRange(header, size) {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(String(header || "").trim());
-  if (!match || !(size > 0)) return null;
-  const [, rawStart, rawEnd] = match;
-  if (!rawStart && !rawEnd) return null;
-  const start = rawStart ? Number(rawStart) : Math.max(0, size - Number(rawEnd));
-  const end = rawStart && rawEnd ? Math.min(Number(rawEnd), size - 1) : size - 1;
-  if (start >= size || end < start) return null;
-  return { start, end };
-}
-
-export async function closePlayback(id, userId) {
-  const session = sessions.get(id);
-  if (!session || session.userId !== userId) return;
-  sessions.delete(id);
-  await session.conversion?.close();
-}
-
-export async function shutdownPlayback() {
-  await Promise.all([...sessions].map(([id, session]) => closePlayback(id, session.userId)));
-}
-
-export async function openPlayback(
-  { url, headers = {}, capabilities },
-  userId,
-  { runtime, signal, port, torrentSource } = {}
-) {
+export function openPlayback({ url, headers = {} }, userId) {
   const source = new URL(url);
   if (
     !["http:", "https:"].includes(source.protocol) ||
     source.username ||
     source.password ||
-    (source.port && !torrentSource)
+    source.port
   ) {
     throw Object.assign(Error("invalid_source"), { statusCode: 400 });
   }
@@ -74,10 +46,10 @@ export async function openPlayback(
   if (owned.length >= 4) {
     const idle = owned.find(([, session]) => !session.readers);
     if (!idle) throw Object.assign(Error("busy"), { statusCode: 429 });
-    await closePlayback(idle[0], userId);
+    sessions.delete(idle[0]);
   }
   if (sessions.size >= 64) throw Object.assign(Error("busy"), { statusCode: 503 });
-  const session = {
+  sessions.set(id, {
     userId,
     origin: source.origin,
     headers: forwarded,
@@ -87,30 +59,8 @@ export async function openPlayback(
     sequence: 0,
     readers: 0,
     expires: Date.now() + idleMs
-  };
-  sessions.set(id, session);
-  const base = "/api/playback/" + id + "/";
-  if (runtime && capabilities) {
-    try {
-      const input = torrentSource || "http://127.0.0.1:" + port + base + "0";
-      session.conversion = await planConversion(input, capabilities, runtime, signal);
-      if (session.conversion) {
-        const { mode, duration } = session.conversion.plan;
-        return { url: base + "0/index.m3u8", mode, duration };
-      }
-    } catch (error) {
-      await closePlayback(id, userId);
-      throw error;
-    }
-  }
-  if (
-    torrentSource ||
-    (capabilities && !Object.keys(forwarded).length && source.protocol === "https:")
-  ) {
-    await closePlayback(id, userId);
-    return { direct: true };
-  }
-  return { url: base + "0" };
+  });
+  return { url: "/api/playback/" + id + "/0" };
 }
 
 export async function servePlayback(
@@ -119,36 +69,10 @@ export async function servePlayback(
   pathname,
   fetchMedia = requestPublicResource
 ) {
-  const [, , , id, index, file] = pathname.split("/");
+  const [, , , id, index] = pathname.split("/");
   const session = sessions.get(id);
-  if (!session || (!session.readers && session.expires <= Date.now())) {
-    response.writeHead(404).end();
-    return;
-  }
-  if (file) {
-    const conversion = session.conversion;
-    const offset = Number(index);
-    if (!conversion || (offset !== conversion.offset && file !== "index.m3u8")) {
-      response.writeHead(404).end();
-      return;
-    }
-    if (offset !== conversion.offset || (file === "index.m3u8" && conversion.closed)) {
-      session.seek = response;
-      const next = await conversion.seek(offset);
-      if (session.seek !== response || response.destroyed || !sessions.has(id)) {
-        response.writeHead(409).end();
-        return;
-      }
-      session.seek = null;
-      session.conversion = next;
-    }
-    session.expires = Date.now() + idleMs;
-    response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    await session.conversion.serve(request, response, file);
-    return;
-  }
-  const source = index === "0" ? session.source : session.urls.get(Number(index));
-  if (!source) {
+  const source = index === "0" ? session?.source : session?.urls.get(Number(index));
+  if (!source || (!session.readers && session.expires <= Date.now())) {
     response.writeHead(404).end();
     return;
   }
