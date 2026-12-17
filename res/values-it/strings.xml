@@ -3656,6 +3656,8 @@
     <string name="audio_sync_sampling_off">Disattivato</string>
     <string name="audio_sync_sampling_low">Basso</string>
     <string name="audio_sync_sampling_high">Alto</string>
+    <string name="settings.integration.usenet.label">Usenet</string>
+    <string name="settings.integration.usenet.subtitle">Indexer e provider integrati</string>
     <string name="usenet_min_resolution">Risoluzione minima</string>
     <string name="usenet_no_limit">Nessun limite</string>
     <string name="usenet_show_release_names">Mostra i nomi delle release</string>
@@ -4185,4 +4187,9 @@
     <string name="diag_label_when">Quando</string>
     <string name="diag_value_on">Attivo</string>
     <string name="diag_value_off">Off</string>
+    <string name="common.enable">Abilita</string>
+    <string name="common.disable">Disabilita</string>
+    <string name="mdblist_library_lists_summary">%1$d su %2$d visualizzate</string>
+    <string name="advanced_player_stats_hud">Overlay statistiche di riproduzione</string>
+    <string name="advanced_player_stats_hud_subtitle">Mostra un pulsante nelle info dello stream per attivare/disattivare le letture in tempo reale di CPU, memoria, buffer, bitrate e temperatura durante la riproduzione</string>
 </resources>

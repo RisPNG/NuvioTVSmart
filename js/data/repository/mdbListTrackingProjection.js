@@ -125,7 +125,7 @@ export function projectMdbTracking(snapshot) {
       episode,
       episodeTitle: row.episodeTitle || null,
       positionMs: 0,
-      durationMs: (row.runtime || media.runtime || 0) * 60000,
+      durationMs: (row.runtime || (row.type === "movie" ? media.runtime : 0) || 0) * 60000,
       progressPercent: progress,
       updatedAt: row.updatedAt,
       source,
@@ -149,13 +149,14 @@ export function projectMdbTracking(snapshot) {
     }
   }
   for (const row of snapshot.playback) {
-    if (
-      row.progress >= 80 ||
-      hidden(row.media.ids, row.season) ||
-      (history.get(key(row)) || 0) >= row.updatedAt
-    )
+    // Android da8dc1bc: with min_progress MDBList keeps a stop below the threshold as a pause, so a
+    // paused row can be above 80%; it stays until a recorded watch supersedes it.
+    if (hidden(row.media.ids, row.season) || (history.get(key(row)) || 0) >= row.updatedAt)
       continue;
-    playbackItems.push(base(row, row.progress, "mdblist_playback"));
+    playbackItems.push({
+      ...base(row, row.progress, "mdblist_playback"),
+      isProviderPlaybackPosition: true
+    });
   }
   return {
     watchedItems,

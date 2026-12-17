@@ -3765,4 +3765,9 @@
     <string name="diag_label_when">Tidpunkt</string>
     <string name="diag_value_on">På</string>
     <string name="diag_value_off">Av</string>
+    <string name="common.enable">Aktivera</string>
+    <string name="common.disable">Inaktivera</string>
+    <string name="mdblist_library_lists_summary">%1$d av %2$d visas</string>
+    <string name="advanced_player_stats_hud">Visa uppspelningsstatistik över videon</string>
+    <string name="advanced_player_stats_hud_subtitle">Visa en knapp i ströminformationen för att visa eller dölja aktuella värden för processor, minne, buffert, bithastighet och temperatur under uppspelning</string>
 </resources>

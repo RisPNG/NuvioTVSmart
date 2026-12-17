@@ -60,6 +60,7 @@ export function createStreamScreenMethods10() {
       const dialog = new NuvioDialog({
         title: t("p2p_consent_title", {}, "P2P Streaming"),
         widthVw: 54.2,
+        usePlatformDefaultWidth: false,
         panelClassName: "stream-p2p-consent-panel",
         actionsClassName: "stream-p2p-consent-actions",
         suppressEnterUntilKeyUp: true,
@@ -202,6 +203,7 @@ export function createStreamScreenMethods10() {
           title: t("rewatch_prompt_title", {}, "You already finished this title."),
           subtitle: t("rewatch_prompt_subtitle", {}, "Start a rewatch session on Simkl?"),
           widthVw: 54.2,
+          usePlatformDefaultWidth: false,
           initialFocusIndex: 1,
           suppressEnterUntilKeyUp: true,
           buttons: [

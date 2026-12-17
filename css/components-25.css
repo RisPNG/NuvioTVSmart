@@ -69,12 +69,12 @@
   text-align: center;
 }
 
-/* ATV StreamRegexDialog: a single row of preset chips above the field, 700dp wide. */
+/* ATV StreamRegexDialog requests 700dp, capped by the platform dialog width to 878px (439dp). */
 .settings-dialog.settings-text-dialog-with-presets {
   width: calc(100vw - 96px);
-  width: min(1400px, calc(100vw - 96px));
+  width: min(878px, calc(100vw - 96px));
   max-width: calc(100vw - 96px);
-  max-width: min(1400px, calc(100vw - 96px));
+  max-width: min(878px, calc(100vw - 96px));
   max-height: none;
 }
 
@@ -282,8 +282,8 @@
 }
 
 .debug-console-shell {
-  min-height: 100vh;
-  height: 100vh;
+  min-height: var(--app-screen-height, 100vh);
+  height: var(--app-screen-height, 100vh);
   box-sizing: border-box;
   padding: 56px 72px 64px;
   background: var(--bg-color, #0f1115);

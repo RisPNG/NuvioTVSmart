@@ -18,6 +18,11 @@ import { DebridStreamPresentation } from "../../core/debrid/directDebridStreamPr
 import { PluginStore, getEffectivePluginProfileId } from "../local/pluginStore.js";
 import { DebridSettingsStore } from "../local/debridSettingsStore.js";
 import { StreamSearchSessionCache } from "./streamSearchSessionCache.js";
+import { mapWithConcurrency } from "../../core/network/mapWithConcurrency.js";
+import {
+  CONSTRAINED_ADDON_STREAM_CONCURRENCY,
+  getConstrainedRequestConcurrency
+} from "./constrainedFanout.js";
 import {
   UsenetSourcesStore,
   usenetSourceIsReady
@@ -133,6 +138,10 @@ class StreamRepository {
     this.localPluginSearchPaused = false;
     this.pluginPauseWaiters = new Set();
     this.activePluginAttemptControllers = new Set();
+  }
+
+  getAddonRequestConcurrency() {
+    return getConstrainedRequestConcurrency(CONSTRAINED_ADDON_STREAM_CONCURRENCY);
   }
 
   setLocalPluginSearchPaused(paused) {
@@ -321,7 +330,7 @@ class StreamRepository {
 
     const addonSourceAddons = options.preferredPluginOnly === true ? [] : installedAddons;
     const tmdbVideo = /^tmdb:(?:(?:movie|series):)?(\d+)(:\d+:\d+)?$/.exec(videoId);
-    const addonTasks = addonSourceAddons.map(async (addon) => {
+    const runAddonTask = async (addon) => {
       try {
         const streamRequestType = addonRepository.resolveResourceRequestType(
           addon,
@@ -431,7 +440,21 @@ class StreamRepository {
       } catch (_) {
         return null;
       }
-    });
+    };
+    const addonResultsPromise = (async () => {
+      const concurrency = Math.trunc(Number(this.getAddonRequestConcurrency?.() || 0));
+      if (concurrency > 0) {
+        const results = await mapWithConcurrency(addonSourceAddons, concurrency, runAddonTask);
+        return results.filter(Boolean);
+      }
+      const settled = await Promise.allSettled(
+        addonSourceAddons.map((addon) => runAddonTask(addon))
+      );
+      return settled
+        .filter((result) => result.status === "fulfilled")
+        .map((result) => result.value)
+        .filter(Boolean);
+    })();
 
     let acceptPluginChunks = true;
     const pluginAbortController =
@@ -633,15 +656,11 @@ class StreamRepository {
     });
     const pluginStreamsPromise = Promise.race([pluginTask, pluginTimeout]);
 
-    const [settledResults, pluginStreams, usenetGroups] = await Promise.all([
-      Promise.allSettled(addonTasks),
+    const [addonsWithStreams, pluginStreams, usenetGroups] = await Promise.all([
+      addonResultsPromise,
       pluginStreamsPromise,
       usenetTaskPromise
     ]);
-    const addonsWithStreams = settledResults
-      .filter((result) => result.status === "fulfilled")
-      .map((result) => result.value)
-      .filter(Boolean);
     if (pluginTimeoutId) {
       clearTimeout(pluginTimeoutId);
     }

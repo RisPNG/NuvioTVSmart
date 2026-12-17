@@ -115,6 +115,28 @@ function makeImage(context, { row, src, left = 0, className = "content-poster" }
       attributes.set("src", value);
     }
   });
+  const listeners = new Map();
+  image.addEventListener = (type, fn, options = {}) => {
+    const list = listeners.get(type) || [];
+    list.push({ fn, once: Boolean(options?.once) });
+    listeners.set(type, list);
+  };
+  image.removeEventListener = (type, fn) => {
+    const list = listeners.get(type) || [];
+    listeners.set(
+      type,
+      list.filter((entry) => entry.fn !== fn)
+    );
+  };
+  image.dispatchEvent = (type) => {
+    const list = (listeners.get(type) || []).slice();
+    list.forEach((entry) => {
+      if (entry.once) {
+        image.removeEventListener(type, entry.fn);
+      }
+      entry.fn({ type, target: image });
+    });
+  };
   return image;
 }
 
@@ -274,6 +296,11 @@ test("sidebar focus does not start a Home artwork pass", () => {
   screen.hydrateHomeLazyImages(row, { forceFullScan: true, refreshIndex: true });
   assert.equal(images[0].src, "");
   assert.equal(images[0].dataset.src, "https://art/g.jpg");
+
+  // The dropped pass keeps its pending full scan/index refresh for the return.
+  screen.isSidebarFocusActive = () => false;
+  screen.scheduleHomeLazyImageHydration(row);
+  assert.equal(images[0].src, "https://art/g.jpg");
 });
 
 test("animated vertical navigation waits for the camera to settle before hydrating", async () => {
@@ -525,4 +552,102 @@ test("lazy hydration completes all rescaler geometry reads before mutating image
     lastReadIdx < firstWriteIdx,
     "all rect and fit reads must precede DOM attribute mutations"
   );
+});
+
+test("a viewport scroll pass hydrates visible rows outside the focused row", () => {
+  const context = buildHome();
+  const focusedRow = makeRow(context, { top: 100 });
+  const secondRow = makeRow(context, { top: 500 });
+  const focusedImage = makeImage(context, { row: focusedRow, src: "https://art/focused.jpg" });
+  focusedImage.removeAttribute("data-src");
+  focusedImage.src = "https://art/focused.jpg";
+  const secondImage = makeImage(context, { row: secondRow, src: "https://art/second.jpg" });
+  const screen = makeScreen(context, {
+    rows: [focusedRow, secondRow],
+    images: [focusedImage, secondImage]
+  });
+  screen.homeLazyImageHydrationIndex = screen.buildHomeLazyImageHydrationIndex();
+  screen.lastHomeLazyImageHydrationAnchorRow = focusedRow;
+  screen.hydrateHomeLazyImages(focusedRow, {});
+  assert.equal(secondImage.src, "", "a same-row pass must leave other rows pending");
+
+  screen.scheduleHomeLazyImageHydration(focusedRow, { viewportChanged: true });
+  assert.equal(
+    secondImage.src,
+    "https://art/second.jpg",
+    "the settled viewport pass must hydrate every visible row, not only the focused one"
+  );
+});
+
+test("a failed rescaled blob falls back to the original artwork", async () => {
+  const released = [];
+  const context = buildHome({
+    rescale: {
+      enabled: () => true,
+      rescale: () => Promise.resolve("blob:broken"),
+      release: (url) => released.push(url)
+    }
+  });
+  const row = makeRow(context, { top: 100 });
+  const image = makeImage(context, { row, src: "https://art/original.jpg" });
+  const screen = makeScreen(context, { rows: [row], images: [image] });
+  screen.hydrateHomeLazyImages(null, { forceFullScan: true, refreshIndex: true });
+  await Promise.resolve();
+  assert.equal(image.src, "blob:broken");
+
+  image.dispatchEvent("error");
+  assert.equal(image.src, "https://art/original.jpg");
+  assert.deepEqual(released, ["blob:broken"]);
+});
+
+test("a rejected rescale falls back to the original artwork", async () => {
+  const context = buildHome({
+    rescale: {
+      enabled: () => true,
+      rescale: () => Promise.reject(new Error("worker unavailable"))
+    }
+  });
+  const row = makeRow(context, { top: 100 });
+  const image = makeImage(context, { row, src: "https://art/fallback.jpg" });
+  const screen = makeScreen(context, { rows: [row], images: [image] });
+  screen.hydrateHomeLazyImages(null, { forceFullScan: true, refreshIndex: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(image.src, "https://art/fallback.jpg");
+});
+
+test("constrained D-pad stepping keeps focused-row prefetch narrow without reading anchor width", () => {
+  const context = buildHome();
+  const row = makeRow(context, { top: 100 });
+  const focusedImage = makeImage(context, { row, src: "https://art/focused.jpg", left: 120 });
+  const neighborImage = makeImage(context, { row, src: "https://art/neighbor.jpg", left: 2300 });
+  const screen = makeScreen(context, { rows: [row], images: [focusedImage, neighborImage] });
+  screen.isPerformanceConstrained = () => true;
+  screen.lastHomeInputAt = Date.now();
+  let offsetWidthReads = 0;
+  const anchor = {
+    closest: (selector) => (selector === ROW_SELECTOR ? row : null),
+    contains: (node) => node === focusedImage,
+    querySelector: () => null
+  };
+  Object.defineProperty(anchor, "offsetWidth", {
+    get: () => {
+      offsetWidthReads += 1;
+      return 220;
+    }
+  });
+
+  screen.hydrateHomeLazyImages(anchor, { forceFullScan: true, refreshIndex: true });
+  assert.equal(focusedImage.src, "https://art/focused.jpg");
+  assert.equal(
+    neighborImage.src,
+    "",
+    "a card beyond the narrow active-step margin waits for the settled pass"
+  );
+  assert.equal(offsetWidthReads, 0, "active constrained steps do not read anchor offsetWidth");
+
+  // Once the input quiet window has passed, the wider focused-row prefetch returns.
+  screen.lastHomeInputAt = Date.now() - 2000;
+  screen.hydrateHomeLazyImages(anchor, { forceFullScan: true, includeNeighborRows: true });
+  assert.equal(neighborImage.src, "https://art/neighbor.jpg");
+  assert.ok(offsetWidthReads >= 1, "the settled pass restores the wider focused-row margin");
 });

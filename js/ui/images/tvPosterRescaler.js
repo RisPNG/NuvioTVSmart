@@ -486,15 +486,44 @@ function isSupported() {
   return supported;
 }
 
+const homeArtworkObjectFitCache = new WeakMap();
+
 /**
- * The object-fit the stylesheet actually resolved for this element. Home poster
- * rules differ by card type - collection cards stretch, catalog cards crop - so
- * reading the computed value is the only way to redraw what the browser would
- * have drawn. An unreadable value rescales nothing.
+ * The object-fit the stylesheet resolved for this element. The two home card
+ * rules (catalog posters crop, collection posters stretch, Continue Watching
+ * backdrops crop) are known from the markup, so D-pad hydration can resolve
+ * them without forcing getComputedStyle() for every newly revealed card. Other
+ * elements fall back to the computed value, cached per node because CSS does
+ * not change for a mounted card between hydration sweeps. An unreadable value
+ * rescales nothing.
  */
 export function getHomeArtworkObjectFit(image) {
+  if (!image || typeof image !== "object") {
+    return "";
+  }
+  const classList = image.classList;
+  if (classList?.contains?.("home-continue-bg")) {
+    return "cover";
+  }
+  if (classList?.contains?.("content-poster")) {
+    const card = image.closest?.(".home-poster-card") || null;
+    if (card?.classList?.contains?.("home-collection-card")) {
+      return "fill";
+    }
+    if (card) {
+      return "cover";
+    }
+  }
+  const cached = homeArtworkObjectFitCache.get(image);
+  if (cached !== undefined) {
+    return cached;
+  }
   try {
-    return String(globalThis.getComputedStyle(image)?.objectFit || "").trim();
+    const fit = String(globalThis.getComputedStyle?.(image)?.objectFit || "").trim();
+    if (fit) {
+      homeArtworkObjectFitCache.set(image, fit);
+    }
+    return fit;
   } catch (_) {
     return "";
   }
@@ -509,7 +538,10 @@ export function shouldRescaleHomeArtwork() {
 
 // A worker that hangs would hold its slot forever and every later poster
 // would stay blank, which is worse than the oversized decode this replaces.
+// Poster downloads abort earlier, matching the native image client's call
+// timeout so a stalled host cannot block the workers for every visible row.
 const JOB_TIMEOUT_MS = 15000;
+const POSTER_FETCH_TIMEOUT_MS = 8000;
 const WORKER_JOB_SLOTS = 2;
 
 function createPool() {
@@ -640,6 +672,8 @@ function pump(state) {
       if (job.timeoutMs > 0) {
         message.timeoutMs = job.timeoutMs;
       }
+    } else {
+      message.timeoutMs = POSTER_FETCH_TIMEOUT_MS;
     }
     worker.postMessage(message);
   }
