@@ -1,9 +1,9 @@
-import { bindCardPointerEvents } from "../../components/cardPointerEvents.js";
 import * as internals from "./searchScreen.js";
 
 export function createSearchScreenMethods05() {
   const {
     POSTER_HOLD_DELAY_MS,
+    bindCardPointerEvents,
     SEARCH_HISTORY_MAX_ITEMS,
     SearchHistoryStore,
     MODERN_HOME_CONSTANTS,
