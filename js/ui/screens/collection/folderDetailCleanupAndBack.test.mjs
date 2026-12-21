@@ -11,13 +11,15 @@ const stripModule = (source) =>
     .replace(/^export \{[\s\S]*?\};\r?\n/gm, "")
     .replace(/^export /gm, "");
 
-const [folderScreenSource, folderMethods05Source, homeMethods07Source] = await Promise.all(
-  [
-    "./folderDetailScreen.js",
-    "./folderDetailScreenMethods-05-on-key-down.js",
-    "../home/homeScreenMethods-07-mount-continue-watching-dialog.js"
-  ].map(async (relPath) => stripModule(await readFile(new URL(relPath, import.meta.url), "utf8")))
-);
+const [folderScreenSource, folderMethods05Source, homeMethods07Source, homeMethods19Source] =
+  await Promise.all(
+    [
+      "./folderDetailScreen.js",
+      "./folderDetailScreenMethods-05-on-key-down.js",
+      "../home/homeScreenMethods-07-mount-continue-watching-dialog.js",
+      "../home/homeScreenMethods-19-handle-home-dpad.js"
+    ].map(async (relPath) => stripModule(await readFile(new URL(relPath, import.meta.url), "utf8")))
+  );
 
 function loadFactory(source, factoryName, internals, globals = {}) {
   const sandbox = {
@@ -269,11 +271,17 @@ test("FolderDetailScreen.cleanup tears down trailers, hold dialogs, scroll anima
   const focusHandler = () => {};
   const clickHandler = () => {};
   const downHandler = () => {};
+  const upHandler = () => {};
+  const outHandler = () => {};
+  const moveHandler = () => {};
   const overHandler = () => {};
   const wheelHandler = () => {};
   const scrollHandler = () => {};
 
   const screen = Object.assign(Object.create(api), {
+    unbindHomeEvents: loadFactory(homeMethods19Source, "createHomeScreenMethods19", {})()
+      .unbindHomeEvents,
+    homePosterPointers: new AbortController(),
     useHomeFollowLayout: true,
     container: { id: "folderDetail" },
     folderLoadToken: 3,
@@ -306,12 +314,17 @@ test("FolderDetailScreen.cleanup tears down trailers, hold dialogs, scroll anima
     boundHomeFocusInHandler: focusHandler,
     boundHomeClickHandler: clickHandler,
     boundHomeMouseDownHandler: downHandler,
+    boundHomeMouseUpHandler: upHandler,
+    boundHomeMouseOutHandler: outHandler,
+    boundHomeMouseMoveHandler: moveHandler,
     boundHomeMouseOverHandler: overHandler,
     boundHomeWheelHandler: wheelHandler
   });
 
+  const { signal } = screen.homePosterPointers;
   screen.cleanup();
 
+  assert.equal(signal.aborted, true);
   assert.equal(screen.folderLoadToken, 4);
   assert.equal(screen._trackPaginationInFlight.size, 0);
   assert.equal(screen.homeRowWindow, null);
@@ -349,9 +362,19 @@ test("FolderDetailScreen.cleanup tears down trailers, hold dialogs, scroll anima
     "viewport scroll listener must be removed with capture=true matching addEventListener"
   );
   assert.deepEqual(
-    removedContainerListeners.map((entry) => entry.type),
-    ["focusin", "click", "mousedown", "mouseover", "wheel"],
-    "all 5 delegated listeners must be detached from boundHomeEventContainer"
+    Object.fromEntries(removedContainerListeners.map(({ type, handler }) => [type, handler])),
+    {
+      focusin: focusHandler,
+      click: clickHandler,
+      mousedown: downHandler,
+      mouseup: upHandler,
+      mouseout: outHandler,
+      mousemove: moveHandler,
+      pointermove: moveHandler,
+      mouseover: overHandler,
+      wheel: wheelHandler
+    },
+    "delegated listeners must be detached from boundHomeEventContainer"
   );
 });
 

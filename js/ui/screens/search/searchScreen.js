@@ -33,6 +33,7 @@ import {
   PosterOptionsDialogController,
   posterItemFromNode
 } from "../../components/posterOptionsMenu.js";
+import { bindCardPointerEvents } from "../../components/cardPointerEvents.js";
 import {
   buildWatchedTitleIdSet,
   isTitleItemWatched,
@@ -86,6 +87,7 @@ export {
   setLegacySidebarExpanded,
   PosterOptionsDialogController,
   posterItemFromNode,
+  bindCardPointerEvents,
   buildWatchedTitleIdSet,
   isTitleItemWatched,
   renderTitleStatusBadge,

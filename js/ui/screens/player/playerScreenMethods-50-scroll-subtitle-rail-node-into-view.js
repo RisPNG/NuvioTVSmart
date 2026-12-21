@@ -24,6 +24,10 @@ export function createPlayerScreenMethods50() {
       if (!(rail instanceof HTMLElement)) {
         return;
       }
+      if (this.uiRefs?.browserTools) {
+        node.scrollIntoView({ block: center ? "center" : "nearest", inline: "nearest" });
+        return;
+      }
       const margin = 12;
       const viewTop = Number(rail.scrollTop || 0);
       const maxScrollTop = Math.max(0, Number(rail.scrollHeight || 0) - Number(rail.clientHeight || 0));

@@ -3,6 +3,8 @@ import * as internals from "./searchScreen.js";
 
 export function createSearchScreenMethods05() {
   const {
+    POSTER_HOLD_DELAY_MS,
+    bindCardPointerEvents,
     SEARCH_HISTORY_MAX_ITEMS,
     SearchHistoryStore,
     MODERN_HOME_CONSTANTS,
@@ -378,6 +380,15 @@ export function createSearchScreenMethods05() {
       return true;
     },
     bindActionEvents() {
+      if (this.container.ownerDocument?.documentElement.classList.contains("browser-input") && !this.posterPointers) {
+        this.posterPointers = bindCardPointerEvents(this.container, {
+          selector: ".search-result-card[data-action='openDetail']",
+          holdMs: POSTER_HOLD_DELAY_MS,
+          startHold: (card) => this.startPendingPosterHold(card, true),
+          cancelHold: () => this.cancelPendingPosterHold(),
+          openMenu: (card) => this.openPosterOptionsMenu(card, true)
+        });
+      }
       this.container?.querySelectorAll("[data-action]").forEach((node) => {
         if (node.__boundActionListeners) return;
         node.__boundActionListeners = true;

@@ -62,6 +62,16 @@ export function createRouterMethods02() {
       }
       return route.__nuvioLoadPromise;
     },
+    syncBrowserBackButton() {
+      const back = globalThis.document?.getElementById?.("browserBack");
+      if (!back) return;
+      const sidebar = this.getCurrentScreen()?.container?.querySelector(".home-sidebar, .modern-sidebar-pill");
+      back.hidden =
+        this.current === "home" ||
+        this.current === "player" ||
+        NON_BACKSTACK_ROUTES.has(this.current) ||
+        Boolean(sidebar?.getClientRects().length);
+    },
     completeRouteReturnBackGuard(navigationId) {
       if (navigationId !== this.routeReturnBackGuardNavigationId || !this.routeReturnBackGuardActive) {
         return;
@@ -249,6 +259,7 @@ export function createRouterMethods02() {
 
         this.pendingMountParams = targetParams;
         await Screen.mount(this.currentParams, navigationContext);
+        this.syncBrowserBackButton();
       } finally {
         if (this.pendingMountParams === targetParams) this.pendingMountParams = null;
         this.completeRouteReturnBackGuard(routeReturnBackGuardNavigationId);

@@ -13,6 +13,9 @@ export function createPlayerScreenMethods73() {
       }
     },
     cleanup() {
+      if (this.container && globalThis.document?.fullscreenElement === this.container) {
+        document.exitFullscreen().catch(() => {});
+      }
       this.closeStreamInfo({ restore: false });
       this.stopPlayerStatsHud?.();
       this.stopTrackingBeforeTeardown();

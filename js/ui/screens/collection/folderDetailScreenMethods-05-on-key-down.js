@@ -206,34 +206,7 @@ export function createFolderDetailScreenMethods05() {
           this.boundHomeViewport.removeEventListener("scroll", this.boundHomeViewportScrollHandler, true);
         }
         this.boundHomeViewport = null;
-        if (this.boundHomeEventContainer) {
-          if (this.boundHomeFocusInHandler) {
-            this.boundHomeEventContainer.removeEventListener("focusin", this.boundHomeFocusInHandler);
-          }
-          if (this.boundHomeClickHandler) {
-            this.boundHomeEventContainer.removeEventListener("click", this.boundHomeClickHandler);
-          }
-          if (this.boundHomeMouseDownHandler) {
-            this.boundHomeEventContainer.removeEventListener("mousedown", this.boundHomeMouseDownHandler);
-          }
-          if (this.boundHomeMouseUpHandler) {
-            this.boundHomeEventContainer.removeEventListener("mouseup", this.boundHomeMouseUpHandler);
-          }
-          if (this.boundHomeMouseOutHandler) {
-            this.boundHomeEventContainer.removeEventListener("mouseout", this.boundHomeMouseOutHandler);
-          }
-          if (this.boundHomeMouseMoveHandler) {
-            this.boundHomeEventContainer.removeEventListener("mousemove", this.boundHomeMouseMoveHandler);
-            this.boundHomeEventContainer.removeEventListener("pointermove", this.boundHomeMouseMoveHandler);
-          }
-          if (this.boundHomeMouseOverHandler) {
-            this.boundHomeEventContainer.removeEventListener("mouseover", this.boundHomeMouseOverHandler);
-          }
-          if (this.boundHomeWheelHandler) {
-            this.boundHomeEventContainer.removeEventListener("wheel", this.boundHomeWheelHandler);
-          }
-          this.boundHomeEventContainer = null;
-        }
+        if (this.boundHomeEventContainer) this.unbindHomeEvents();
       }
       ScreenUtils.hide(this.container);
     }
