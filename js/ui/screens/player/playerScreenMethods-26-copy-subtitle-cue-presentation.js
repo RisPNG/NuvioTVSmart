@@ -1,6 +1,5 @@
 import { stripSubtitleSdh } from "../../../core/player/subtitleSdhFilter.js";
 import { syncHtmlSubtitleClearance } from "./subtitleOverlayClearance.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 
 export function createPlayerScreenMethods26() {
@@ -120,6 +119,7 @@ export function createPlayerScreenMethods26() {
       const subtitleTextChanged = this.sanitizeSubtitleCuesForTrack(track);
       const style = this.subtitleStyleSettings || {};
       const verticalOffset = normalizeSubtitleVerticalOffset(style.verticalOffset);
+      const delayMs = Number(this.subtitleDelayMs || 0) + (this.getStreamSubtitleOffsetMs?.(track) || 0);
       const allCues = this.getSubtitleCueArray(track.cues);
       const activeCues = this.getSubtitleCueArray(track.activeCues);
       const seen = new Set();
@@ -129,7 +129,7 @@ export function createPlayerScreenMethods26() {
         }
         seen.add(cue);
         const snapshot = this.getSubtitleCueSnapshot(cue);
-        this.applySubtitleCueDelay(cue, snapshot, this.subtitleDelayMs);
+        this.applySubtitleCueDelay(cue, snapshot, delayMs);
         this.applySubtitleCueVerticalOffset(cue, snapshot, verticalOffset);
       });
       return subtitleTextChanged;

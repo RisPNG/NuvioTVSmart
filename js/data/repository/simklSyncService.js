@@ -16,16 +16,17 @@ import {
   isRewatchRunCardItem,
   isRunningRewatchSession,
   isSimklRewatchPlanEligible,
+  simklRewatchOutcome,
   markContinuesRunningRewatch,
   mergeOptimisticRewatchRuns,
   mergeRewatchSessions,
   rewatchedCatalogueEpisodesOf,
   rewatchRunMatches,
-  rewatchSessionEnded,
   rewatchSessionHolds,
   runningRewatchSessionsOf,
   shouldLoadSimklPlanForRewatches,
   shouldRecordSimklRewatchOnMark,
+  simklHistoryWrites,
   SIMKL_REWATCH_SESSION_READ_DELAYS_MS
 } from "./simklRewatchMode.js";
 import { invalidateLibraryBadgeIndex } from "../../core/tracking/libraryBadgeIndex.js";
@@ -1340,15 +1341,20 @@ export const SimklSyncService = {
       return;
     }
     const profileId = activeProfileId();
+    if (candidates.length > 1) {
+      await this.refresh().catch(() => false);
+      if (activeProfileId() !== profileId) return;
+    }
     const snapshot = getSnapshot(profileId);
     const settings = TraktSettingsStore.get();
     const mode = settings.simklRewatchMode || SimklRewatchMode.OFF;
     const accountType = SimklAuthService.getCurrentAuthState().accountType;
-    const prepared = candidates.map((item) => {
+    const marks = candidates.map((item) => {
       const entry = findEntry(snapshot, item);
       const explicitRewatch = Boolean(item.explicitRewatch || options.explicitRewatch);
+      const wasWatched = this.priorWatchForMark(snapshot, item).wasWatched;
       const repeatViewing =
-        this.priorWatchForMark(snapshot, item).wasWatched ||
+        wasWatched ||
         markContinuesRunningRewatch(snapshot, {
           ...item,
           contentType: item.contentType,
@@ -1370,8 +1376,9 @@ export const SimklSyncService = {
             snapshot.entries || []
           )
         : null;
-      return { item, entry, isRewatch, rewatchId };
+      return { item, entry, wasWatched, isRewatch, rewatchId };
     });
+    const prepared = simklHistoryWrites(marks);
     const body = mergeSimklHistoryBodies(
       prepared.map(({ item, entry, isRewatch, rewatchId }) =>
         historyMutationBody(item, entry, true, { isRewatch, rewatchId })
@@ -1383,14 +1390,16 @@ export const SimklSyncService = {
     const recordedRewatch = prepared.filter(({ isRewatch }) => isRewatch);
     const recordRewatch = recordedRewatch.length > 0;
     const path = `/sync/history${recordRewatch ? "?allow_rewatch=yes" : ""}`;
-    await simklRequest(path, {
+    const { payload } = await simklRequest(path, {
       method: "POST",
       body,
       profileId
     });
     snapshot.lastCheckedAt = 0;
     saveSnapshot(snapshot, profileId);
-    if (recordRewatch) {
+    const outcome = simklRewatchOutcome(payload);
+    // Simkl answers 200 for a repeat it did not book, so only a booked one is shown.
+    if (recordRewatch && outcome === "recorded") {
       recordedRewatch.forEach(({ item, entry }) => {
         this.applyOptimisticRewatchMark(item, entry, profileId);
       });
@@ -1422,6 +1431,7 @@ export const SimklSyncService = {
         );
       });
     }
+    return outcome;
   },
 
   subscribe(listener) {
@@ -1704,10 +1714,6 @@ export const SimklSyncService = {
         )
     );
     return true;
-  },
-
-  getRewatchedEpisodes(contentId, profileId = activeProfileId()) {
-    return rewatchedCatalogueEpisodesOf(getSnapshot(profileId).rewatchSessions || [], contentId);
   },
 
   resolveRewatchContentId(snapshot, item = {}) {

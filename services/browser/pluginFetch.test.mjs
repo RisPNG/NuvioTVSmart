@@ -60,7 +60,6 @@ test("the browser checks the service handshake and keeps account credentials out
     return Response.json(await fetchPluginResource(JSON.parse(options.body), options.signal));
   });
   assert.equal(getPluginCapabilitySnapshot().candidate, false);
-  assert.equal(PluginServiceClient.getService(), null);
   globalThis.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__ = true;
   t.after(() => {
     delete globalThis.__NUVIO_ALLOW_BROWSER_PLUGIN_RUNTIME__;

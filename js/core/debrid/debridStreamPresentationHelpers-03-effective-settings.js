@@ -1,13 +1,3 @@
-import { DebridSettingsStore } from "../../data/local/debridSettingsStore.js";
-
-import { DebridProviders } from "./debridProviders.js";
-
-import { DebridStreamTemplateEngine } from "./debridStreamTemplateEngine.js";
-
-import { sizeBytesFromStreamText } from "./streamTextSizeParser.js";
-
-import { resolutionFromFields } from "./streamResolution.js";
-
 import {
   DEFAULT_RESOLUTION_ORDER,
   DEFAULT_QUALITY_ORDER,
@@ -126,9 +116,7 @@ export function resolveLanguageChoice(choice, originalLanguage = null) {
 }
 
 export function resolveLanguageChoices(choices = [], originalLanguage = null) {
-  return (Array.isArray(choices) ? choices : [])
-    .map((choice) => resolveLanguageChoice(choice, originalLanguage))
-    .filter(Boolean);
+  return (Array.isArray(choices) ? choices : []).map((choice) => resolveLanguageChoice(choice, originalLanguage)).filter(Boolean);
 }
 
 export function matchesFilters(fact, preferences) {

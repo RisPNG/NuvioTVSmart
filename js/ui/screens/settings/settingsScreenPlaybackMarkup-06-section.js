@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import * as internals from "./settingsScreenContext.js";
 import { renderPlaybackGroups } from "./settingsScreenPlaybackMarkup-01-general.js";
 import { renderPlaybackInterfaceBody } from "./settingsScreenPlaybackMarkup-03-interface.js";
@@ -15,6 +14,7 @@ export function renderPlaybackSectionMarkup(model) {
   const subtitleBody = renderPlaybackSubtitleBody.call(this, model);
   const bufferSupported = Boolean(WebOsPlaybackBuffer?.isSupported?.());
   const bufferMb = bufferSupported ? Number(DeviceLocalPlayerPreferences?.getWebOsPlaybackBufferMb?.() || 0) : 0;
+  const parallelConnections = bufferSupported && DeviceLocalPlayerPreferences.isWebOsParallelConnectionsEnabled();
   const bufferBody = bufferSupported
     ? `
           <div class="settings-stack">
@@ -28,6 +28,30 @@ export function renderPlaybackSectionMarkup(model) {
               ),
               value: bufferMb ? `${bufferMb} MB` : t("playback_buffer_auto", {}, "Auto")
             })}
+            ${this.renderToggleRow({
+              focusKey: "playback:parallelConnections",
+              title: t("playback_net_parallel", {}, "Parallel Connections"),
+              subtitle: t(
+                "playback_net_parallel_sub",
+                {},
+                "Use multiple connections in parallel for fetching streams. Activate when you experience buffering although your download speed is definitely more than sufficient."
+              ),
+              checked: parallelConnections
+            })}
+            ${
+              parallelConnections
+                ? this.renderActionRow({
+                    focusKey: "playback:connectionCount",
+                    title: t("playback_net_connection_count", {}, "Connection Count"),
+                    subtitle: t(
+                      "playback_net_connection_count_sub",
+                      {},
+                      "Number of parallel TCP connections. Higher values increase memory usage and throughput but with diminishing returns."
+                    ),
+                    value: String(DeviceLocalPlayerPreferences.getWebOsParallelConnectionCount())
+                  })
+                : ""
+            }
           </div>
         `
     : "";

@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 import { isEmbeddedTrackContainerSupported } from "../../../data/repository/embeddedTrackSupport.js";
 
@@ -71,6 +70,15 @@ export function createPlayerScreenMethods11() {
       window.addEventListener("pagehide", this.playerExitCleanupHandler);
       window.addEventListener("beforeunload", this.playerExitCleanupHandler);
       document.addEventListener("nuvio:beforeExitApp", this.playerExitCleanupHandler);
+      this.playerBackgroundHandler = () => {
+        const hidden = document.visibilityState === "hidden" || document.webkitHidden === true;
+        // Errors and short placeholder clips are not a completion, as at their natural end.
+        if (hidden && !this.postPlayNaturalCompletionPrepared && this.isNaturalPlaybackCompletionEligible())
+          TrackingScrobbleService.stopInBackground(this.buildScrobbleContext());
+      };
+      document.addEventListener("visibilitychange", this.playerBackgroundHandler);
+      // Older webOS engines may emit only the prefixed signal.
+      document.addEventListener("webkitvisibilitychange", this.playerBackgroundHandler);
     },
     unbindPlayerExitCleanup() {
       if (!this.playerExitCleanupHandler) {
@@ -80,6 +88,9 @@ export function createPlayerScreenMethods11() {
       window.removeEventListener("beforeunload", this.playerExitCleanupHandler);
       document.removeEventListener("nuvio:beforeExitApp", this.playerExitCleanupHandler);
       this.playerExitCleanupHandler = null;
+      document.removeEventListener("visibilitychange", this.playerBackgroundHandler);
+      document.removeEventListener("webkitvisibilitychange", this.playerBackgroundHandler);
+      this.playerBackgroundHandler = null;
     },
     getTrackProbeUrl() {
       const currentCandidate = this.getCurrentStreamCandidate();

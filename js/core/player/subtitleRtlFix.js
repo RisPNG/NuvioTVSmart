@@ -7,16 +7,14 @@ const ALM = "\u061C";
 const LRE = "\u202A";
 const RLE = "\u202B";
 const PDF = "\u202C";
-const LRO = "\u202D";
 const RLO = "\u202E";
 const LRI = "\u2066";
-const RLI = "\u2067";
-const FSI = "\u2068";
 const PDI = "\u2069";
 const BOM = "\uFEFF";
 const CR = "\r";
 const LF = "\n";
 const ELLIPSIS = "\u2026";
+const TATWEEL = "\u0640";
 const MAX_SCAN_LINES = 700;
 const SESSION_THRESHOLDS = [1, 3, 8, 20, 60, 150, MAX_SCAN_LINES];
 const DASHES = "-\u05BE\u2010\u2011\u2013\u2014\u2015";
@@ -51,7 +49,14 @@ function isClosingBracket(c) {
   return c === ")" || c === "]" || c === "}" || c === "\u00BB";
 }
 function isBoundaryPunctuation(c) {
-  return isSentencePunctuation(c) || c === "(" || c === "[" || c === "{" || isClosingBracket(c);
+  return (
+    isSentencePunctuation(c) ||
+    c === "(" ||
+    c === "[" ||
+    c === "{" ||
+    c === "\u00AB" ||
+    isClosingBracket(c)
+  );
 }
 function isQuote(c) {
   return c === '"' || c === "\u05F4" || c === "\u201C" || c === "\u201D";
@@ -131,7 +136,10 @@ function isNumberSeparator(c) {
 function isBidiControl(c) {
   const code = c.charCodeAt(0);
   return (
-    c === LRM || c === RLM || c === ALM || c === BOM ||
+    c === LRM ||
+    c === RLM ||
+    c === ALM ||
+    c === BOM ||
     (code >= LRE.charCodeAt(0) && code <= RLO.charCodeAt(0)) ||
     (code >= LRI.charCodeAt(0) && code <= PDI.charCodeAt(0))
   );
@@ -170,6 +178,11 @@ function stripOuterBidiControls(text) {
   while (start < end && isBidiControl(text[start])) start += 1;
   while (end > start && isBidiControl(text[end - 1])) end -= 1;
   return start === 0 && end === text.length ? text : text.slice(start, end);
+}
+// Subtitle parsers pass legacy {\a6}-style tags through unchanged.
+function leadingOverrideTagEnd(line) {
+  const tags = line.match(/^(?:\{\\[^{}\r\n]*\})+/);
+  return tags ? tags[0].length : 0;
 }
 function splitLines(text) {
   return String(text ?? "").split("\n");
@@ -214,20 +227,27 @@ function isHebrewFinalLetter(cp) {
   return cp === 0x05da || cp === 0x05dd || cp === 0x05df || cp === 0x05e3 || cp === 0x05e5;
 }
 
+// Tatweel counts as a letter but acts as a prefix before an opening quote.
 function isInsideWord(line, index) {
   return (
     index > 0 &&
     index + 1 < line.length &&
     isLetterChar(line[index - 1]) &&
-    isLetterChar(line[index + 1])
+    line[index - 1] !== TATWEEL &&
+    isLetterChar(line[index + 1]) &&
+    line[index + 1] !== TATWEEL
   );
 }
 function looksLikeOpeningQuote(line, index) {
-  return (
-    index + 1 < line.length &&
-    isLetterOrDigit(line[index + 1]) &&
-    (index === 0 || !isLetterOrDigit(line[index - 1]))
+  if (index + 1 >= line.length) return false;
+  if (index > 0 && isLetterOrDigit(line[index - 1]) && line[index - 1] !== TATWEEL) return false;
+  const next = skipForward(
+    line,
+    index + 1,
+    line.length,
+    (c) => "!?\u061F\u2026.([{\u00AB".indexOf(c) >= 0
   );
+  return next < line.length && isLetterOrDigit(line[next]) && line[next] !== TATWEEL;
 }
 function looksLikeClosingQuote(line, index) {
   return index > 0 && !/\s/.test(line[index - 1]);
@@ -363,7 +383,12 @@ function startsWithSentencePunctuation(line) {
   const c = line[index];
   if (!isSentencePunctuation(c)) return false;
   if (c === ELLIPSIS || (c === "." && index + 1 < end && line[index + 1] === ".")) return false;
-  const after = skipForward(line, index + 1, end, (ch) => isSentencePunctuation(ch) || isBlankOrBidi(ch));
+  const after = skipForward(
+    line,
+    index + 1,
+    end,
+    (ch) => isSentencePunctuation(ch) || isBlankOrBidi(ch)
+  );
   return after < end && hasStrongRtl(line, after, end);
 }
 function endsWithLrmNumber(line) {
@@ -413,13 +438,17 @@ function hasReversedBracketPair(line) {
 }
 function trailingDisplacedOpeningBracket(line) {
   const end = contentEnd(line);
-  const last = skipBack(line, end, 0, isBlankOrBidi) - 1;
+  const suffixEnd = skipBack(line, end, 0, isBlankOrBidi);
+  let last = suffixEnd - 1;
   if (last <= 0) return null;
-  let open;
-  if (line[last] === ")") open = "(";
-  else if (line[last] === "]") open = "[";
-  else if (line[last] === "}") open = "{";
-  else return null;
+  let open = { ")": "(", "]": "[", "}": "{", "\u00BB": "\u00AB" }[line[last]];
+  if (!open) {
+    const ellipsisStart = trailingEllipsisStart(line, suffixEnd);
+    if (ellipsisStart === suffixEnd) return null;
+    last = skipBack(line, ellipsisStart, 0, isBlankOrBidi) - 1;
+    if (last <= 0 || line[last] !== "\u00BB") return null;
+    open = "\u00AB";
+  }
   const close = line[last];
   let openers = 0;
   let unmatched = 0;
@@ -432,11 +461,22 @@ function trailingDisplacedOpeningBracket(line) {
   }
   return unmatched > 0 && openers === 0 ? [last, open] : null;
 }
+function trailingEllipsisStart(line, end) {
+  if (end <= 0) return end;
+  if (line[end - 1] === ELLIPSIS) return skipBack(line, end, 0, (c) => c === ELLIPSIS);
+  const dotsStart = skipBack(line, end, 0, (c) => c === ".");
+  return end - dotsStart >= 2 ? dotsStart : end;
+}
 function hasDoubleCloserBracket(line) {
   return trailingDisplacedOpeningBracket(line) != null;
 }
-function hasDoubleOpenerBracketOf(line, end, open, close) {
-  const runEnd = skipForward(line, 0, end, (c) => isBoundaryPunctuation(c) || isBlankOrBidi(c));
+function hasDoubleOpenerBracketOf(line, end, open, close, skipQuotes) {
+  const runEnd = skipForward(
+    line,
+    0,
+    end,
+    (c) => isBoundaryPunctuation(c) || isBlankOrBidi(c) || (skipQuotes && isQuote(c))
+  );
   let hasOpen = false;
   for (let index = 0; index < runEnd; index += 1) if (line[index] === open) hasOpen = true;
   if (!hasOpen) return false;
@@ -453,10 +493,12 @@ function hasDoubleOpenerBracketOf(line, end, open, close) {
 }
 function hasDoubleOpenerBracket(line) {
   const end = contentEnd(line);
+  const skipQuotes = leadingQuoteIsDisplacedClosing(line);
   return (
-    hasDoubleOpenerBracketOf(line, end, "(", ")") ||
-    hasDoubleOpenerBracketOf(line, end, "[", "]") ||
-    hasDoubleOpenerBracketOf(line, end, "{", "}")
+    hasDoubleOpenerBracketOf(line, end, "(", ")", skipQuotes) ||
+    hasDoubleOpenerBracketOf(line, end, "[", "]", skipQuotes) ||
+    hasDoubleOpenerBracketOf(line, end, "{", "}", skipQuotes) ||
+    hasDoubleOpenerBracketOf(line, end, "\u00AB", "\u00BB", skipQuotes)
   );
 }
 function quoteBalance(line, end, skip) {
@@ -500,7 +542,9 @@ function hasSpacedTrailingHyphen(line) {
   const end = contentEnd(line);
   const first = skipForward(line, 0, end, isBlankOrBidi);
   const last = skipBack(line, end, first, isBlankOrBidi) - 1;
-  return last > first + 1 && line[last] === "-" && /\s/.test(line[last - 1]) && !isDash(line[first]);
+  return (
+    last > first + 1 && line[last] === "-" && /\s/.test(line[last - 1]) && !isDash(line[first])
+  );
 }
 function singleEdgeQuoteKind(line) {
   const end = contentEnd(line);
@@ -550,6 +594,7 @@ function isDialogueLine(line) {
     isApostrophe(c) ||
     c === "(" ||
     c === "[" ||
+    c === "\u00AB" ||
     c === ELLIPSIS ||
     (c === "." && next + 1 < end && line[next + 1] === ".");
   return startsWithText && !isDash(line[last]);
@@ -588,7 +633,8 @@ export function analyzeRtlLines(lines) {
   let closingQuotes = 0;
   for (const rawLine of lines) {
     if (totalRtl >= MAX_SCAN_LINES) break;
-    const line = stripOuterBidiControls(String(rawLine ?? ""));
+    const untrimmed = stripOuterBidiControls(String(rawLine ?? ""));
+    const line = untrimmed.slice(leadingOverrideTagEnd(untrimmed));
     if (!containsStrongRtl(line)) continue;
     totalRtl += 1;
     if (isBoundarySwapTelltale(line)) telltale += 1;
@@ -608,7 +654,8 @@ export function analyzeRtlLines(lines) {
   }
   if (totalRtl === 0) return createRtlProfile();
   const quotesBalanced =
-    Math.abs(openingQuotes - closingQuotes) <= Math.max(2, Math.trunc((openingQuotes + closingQuotes) / 5));
+    Math.abs(openingQuotes - closingQuotes) <=
+    Math.max(2, Math.trunc((openingQuotes + closingQuotes) / 5));
   const trailingDashesDominate =
     displacedTrailingDashLines >= 2 && displacedTrailingDashLines > leadingDialogueDashLines;
   const skewedQuoteCount = !quotesBalanced ? Math.abs(openingQuotes - closingQuotes) : 0;
@@ -622,13 +669,12 @@ export function analyzeRtlLines(lines) {
     finalAtWordStart * 100 >= totalRtl * 8;
   let reorder;
   if (fullyVisual) reorder = RTL_REORDER_MODE.FULLY_VISUAL;
-  else if (effectiveTelltale >= 3 && effectiveTelltale * 5 >= totalRtl) reorder = RTL_REORDER_MODE.BOUNDARY_SWAPPED;
-  else if (
-    effectiveTelltale >= 2 &&
-    (effectiveTelltale * 100 >= totalRtl * 4 || totalRtl <= 15)
-  )
+  else if (effectiveTelltale >= 3 && effectiveTelltale * 5 >= totalRtl)
+    reorder = RTL_REORDER_MODE.BOUNDARY_SWAPPED;
+  else if (effectiveTelltale >= 2 && (effectiveTelltale * 100 >= totalRtl * 4 || totalRtl <= 15))
     reorder = RTL_REORDER_MODE.MIXED_BOUNDARY;
-  else if (effectiveTelltale >= 5 && effectiveTelltale * 100 >= totalRtl) reorder = RTL_REORDER_MODE.MIXED_BOUNDARY;
+  else if (effectiveTelltale >= 5 && effectiveTelltale * 100 >= totalRtl)
+    reorder = RTL_REORDER_MODE.MIXED_BOUNDARY;
   else reorder = RTL_REORDER_MODE.LOGICAL;
   const swapped =
     reorder === RTL_REORDER_MODE.BOUNDARY_SWAPPED || reorder === RTL_REORDER_MODE.MIXED_BOUNDARY;
@@ -748,6 +794,7 @@ function removeSpaceBeforePunctuation(text) {
       isApostrophe(before) ||
       before === ")" ||
       before === "]" ||
+      before === "\u00BB" ||
       (isSentencePunctuation(before) && before !== ":" && before !== ";");
     if (!beforeOk) continue;
     if (punctuationEnd < text.length) {
@@ -758,6 +805,7 @@ function removeSpaceBeforePunctuation(text) {
         isApostrophe(after) ||
         after === ")" ||
         after === "]" ||
+        after === "\u00BB" ||
         isDash(after);
       if (!afterOk) continue;
     }
@@ -807,8 +855,9 @@ function restoreTrailingDisplacedOpeningBracket(line, numbersMoved) {
   const trailing = trailingDisplacedOpeningBracket(line);
   if (!trailing) return null;
   const [closeIndex, openChar] = trailing;
+  const suffixEnd = skipBack(line, contentEnd(line), closeIndex + 1, isBlankOrBidi);
   const body = applyBoundaryRules(line.slice(0, closeIndex), numbersMoved);
-  return withCr(line, openChar + body);
+  return withCr(line, openChar + body + line.slice(closeIndex + 1, suffixEnd));
 }
 function hasDashAtBothEnds(line) {
   const start = skipForward(line, 0, line.length, isBlankOrBidi);
@@ -840,11 +889,10 @@ function swapDashWithFollowingPunctuation(line) {
     line.slice(punctuationEnd, line.length)
   );
 }
-function moveLeadingTokensToEnd(line, runEnd, movable, movableQuote, mirroredOpen, allowDash) {
-  const end = contentEnd(line);
+function moveLeadingTokensToEnd(line, runEnd, body, movable, movableQuote, mirroredOpen) {
   const spaceStart = skipBack(line, runEnd, 0, (c) => /\s/.test(c));
-  let output = line.slice(runEnd, end);
-  for (let index = 0; index < runEnd; index += 1) {
+  let output = body;
+  for (let index = runEnd - 1; index >= 0; index -= 1) {
     const c = line[index];
     const mirrored = mirroredOpen(c);
     if (movableQuote(c)) output += c;
@@ -857,8 +905,13 @@ function moveLeadingTokensToEnd(line, runEnd, movable, movableQuote, mirroredOpe
   }
   return withCr(line, output);
 }
-function leadingOpenBracketIsDisplacedClosing(line, end, open, close) {
-  const runEnd = skipForward(line, 0, end, (c) => isBoundaryPunctuation(c) || isBlankOrBidi(c));
+function leadingOpenBracketIsDisplacedClosing(line, end, open, close, skipQuotes = false) {
+  const runEnd = skipForward(
+    line,
+    0,
+    end,
+    (c) => isBoundaryPunctuation(c) || isBlankOrBidi(c) || (skipQuotes && isQuote(c))
+  );
   let hasOpen = false;
   for (let index = 0; index < runEnd; index += 1) if (line[index] === open) hasOpen = true;
   if (!hasOpen) return false;
@@ -892,20 +945,32 @@ function leadingQuoteIsDisplacedClosing(line) {
   const others = quoteBalance(line, end, index);
   return others.count === 0 || (others.unclosedOpeners > 0 && others.unmatchedClosers === 0);
 }
-function moveLeadingPunctuationToEnd(line, allowDash = false) {
+function moveLeadingPunctuationToEnd(
+  line,
+  { allowDash = false, allowLeadingGuillemet = true, numbersMoved = false } = {}
+) {
   const end = contentEnd(line);
   if (end === 0) return line;
   const quotesMovable = leadingQuoteIsDisplacedClosing(line);
-  const parenMovable = leadingOpenBracketIsDisplacedClosing(line, end, "(", ")");
-  const squareMovable = leadingOpenBracketIsDisplacedClosing(line, end, "[", "]");
-  const curlyMovable = leadingOpenBracketIsDisplacedClosing(line, end, "{", "}");
+  const parenMovable = leadingOpenBracketIsDisplacedClosing(line, end, "(", ")", quotesMovable);
+  const squareMovable = leadingOpenBracketIsDisplacedClosing(line, end, "[", "]", quotesMovable);
+  const curlyMovable = leadingOpenBracketIsDisplacedClosing(line, end, "{", "}", quotesMovable);
+  const guillemetMovable =
+    allowLeadingGuillemet &&
+    leadingOpenBracketIsDisplacedClosing(line, end, "\u00AB", "\u00BB", quotesMovable);
   const movableQuote = (c) => quotesMovable && (isQuote(c) || isApostrophe(c));
-  const mirroredOpen = (c) =>
-    c === "(" && parenMovable ? ")" : c === "[" && squareMovable ? "]" : c === "{" && curlyMovable ? "}" : null;
+  const mirroredOpen = (c) => {
+    if (c === "(" && parenMovable) return ")";
+    if (c === "[" && squareMovable) return "]";
+    if (c === "{" && curlyMovable) return "}";
+    if (c === "\u00AB" && guillemetMovable) return "\u00BB";
+    return null;
+  };
   const movable = (c) => {
     if (c === "(") return parenMovable;
     if (c === "[") return squareMovable;
     if (c === "{") return curlyMovable;
+    if (c === "\u00AB") return guillemetMovable;
     if (allowDash && isDash(c)) return true;
     return isBoundaryPunctuation(c) || movableQuote(c);
   };
@@ -918,7 +983,16 @@ function moveLeadingPunctuationToEnd(line, allowDash = false) {
     runEnd += 1;
   }
   if (!hasPunctuation || runEnd >= end) return line;
-  return moveLeadingTokensToEnd(line, runEnd, movable, movableQuote, mirroredOpen, allowDash);
+  const body = line.slice(runEnd, end);
+  const repairedBody = allowLeadingGuillemet ? repairOuterQuotePair(body, numbersMoved) : null;
+  return moveLeadingTokensToEnd(
+    line,
+    runEnd,
+    repairedBody ?? body,
+    movable,
+    movableQuote,
+    mirroredOpen
+  );
 }
 function repairOuterQuotePair(line, numbersMoved) {
   const inner = balancedOuterQuoteInner(line);
@@ -935,7 +1009,10 @@ function moveTrailingDashToFront(line, numbersMoved) {
   const bodyEnd = skipBack(line, dash, 0, (c) => /\s/.test(c));
   const bodyStart = bodyEnd < dash ? skipForward(line, 0, bodyEnd, (c) => /\s/.test(c)) : 0;
   const body = line.slice(bodyStart, bodyEnd);
-  return withCr(line, line[dash] + line.slice(bodyEnd, dash) + repairDashBody(body, numbersMoved, true));
+  return withCr(
+    line,
+    line[dash] + line.slice(bodyEnd, dash) + repairDashBody(body, numbersMoved, true)
+  );
 }
 function keepLeadingDashAndMovePunctuation(line, numbersMoved) {
   const end = contentEnd(line);
@@ -952,42 +1029,81 @@ function repairDashBody(body, numbersMoved, allowDash) {
   return (
     repairOuterQuotePair(body, numbersMoved) ??
     restoreTrailingDisplacedOpeningBracket(body, numbersMoved) ??
-    moveLeadingPunctuationToEnd(body, allowDash)
+    moveLeadingPunctuationToEnd(body, { allowDash, numbersMoved })
   );
 }
 function repairPunctuation(line, numbersMoved) {
   let source = line;
   if (hasDashAtBothEnds(line)) {
     source = swapDashWithFollowingPunctuation(line);
-    if (source === line) return line;
+    if (source === line) return swapAsymmetricEdgeDashes(line, numbersMoved) ?? line;
   }
   return (
     moveTrailingDashToFront(source, numbersMoved) ??
     keepLeadingDashAndMovePunctuation(source, numbersMoved) ??
-    moveLeadingPunctuationToEnd(source)
+    moveLeadingPunctuationToEnd(source, { numbersMoved })
   );
 }
-function restoreDoubleDash(line) {
+function swapAsymmetricEdgeDashes(line, numbersMoved) {
+  const space = (c) => /\s/.test(c);
+  const end = contentEnd(line);
+  const leadStart = skipForward(line, 0, end, isBlankOrBidi);
+  const leadEnd = skipForward(line, leadStart, end, isDash);
+  const trailEnd = skipBack(line, end, leadEnd, isBlankOrBidi);
+  const trailStart = skipBack(line, trailEnd, leadEnd, isDash);
+  if (leadEnd - leadStart < 2 || trailEnd - trailStart !== 1) return null;
+  const bodyStart = skipForward(line, leadEnd, trailStart, space);
+  const bodyEnd = skipBack(line, trailStart, bodyStart, space);
+  if (bodyStart >= bodyEnd) return null;
+  return withCr(
+    line,
+    line.slice(trailStart, trailEnd) +
+      line.slice(bodyEnd, trailStart) +
+      repairDashBody(line.slice(bodyStart, bodyEnd), numbersMoved, false) +
+      line.slice(leadEnd, bodyStart) +
+      line.slice(leadStart, leadEnd)
+  );
+}
+function restoreDoubleDash(line, numbersMoved) {
   const end = contentEnd(line);
   if (end < 3 || !isDash(line[0])) return null;
   const second = skipForward(line, 1, end, isBlankOrBidi);
   if (second >= end || !isDash(line[second]) || hasDashAtBothEnds(line)) return null;
+  if (second === 1) {
+    const dashEnd = skipForward(line, 0, end, isDash);
+    if (dashEnd >= end) return null;
+    const body = repairDashBody(line.slice(dashEnd, end), numbersMoved, false);
+    return withCr(line, body + line.slice(0, dashEnd));
+  }
   return withCr(line, line.slice(second, end) + " " + line[0]);
+}
+function hasMatchingCloser(line, openIndex, end, open, close) {
+  let depth = 0;
+  for (let index = openIndex; index < end; index += 1) {
+    if (line[index] === open) depth += 1;
+    else if (line[index] === close) {
+      depth -= 1;
+      if (depth === 0) return true;
+    }
+  }
+  return false;
 }
 function moveLeadingRunToEnd(line) {
   const end = contentEnd(line);
-  const runEnd = skipForward(
-    line,
-    0,
-    end,
-    (c) =>
+  let runEnd = 0;
+  while (runEnd < end) {
+    const c = line[runEnd];
+    const inRun =
       isBoundaryPunctuation(c) ||
       isDash(c) ||
       isDigitChar(c) ||
       isBlankOrBidi(c) ||
       c === "\u066B" ||
-      c === "\u066C"
-  );
+      c === "\u066C";
+    if (!inRun) break;
+    if (c === "\u00AB" && hasMatchingCloser(line, runEnd, end, "\u00AB", "\u00BB")) break;
+    runEnd += 1;
+  }
   if (runEnd === 0 || runEnd >= end) return line;
   const chunks = [];
   let index = 0;
@@ -1019,6 +1135,8 @@ function moveLeadingRunToEnd(line) {
     if (chunk.end > chunk.start + 1) output += line.slice(chunk.start, chunk.end);
     else if (c === "(") output += ")";
     else if (c === ")") output += "(";
+    else if (c === "\u00AB") output += "\u00BB";
+    else if (c === "\u00BB") output += "\u00AB";
     else output += c;
   }
   return withCr(line, output);
@@ -1061,11 +1179,13 @@ function restoreTrailingLatinSegment(line, numbersMoved) {
   const segmentEnd = skipBack(line, restStart, 0, (c) => /\s/.test(c) || isDash(c));
   if (segmentEnd === 0) return null;
   let hasSpace = false;
-  for (let index = segmentEnd; index < restStart; index += 1) if (/\s/.test(line[index])) hasSpace = true;
+  for (let index = segmentEnd; index < restStart; index += 1)
+    if (/\s/.test(line[index])) hasSpace = true;
   if (!hasSpace) return null;
   if (isDash(line[0])) return null;
   let hasLetter = false;
-  for (let index = 0; index < segmentEnd; index += 1) if (isLetterChar(line[index])) hasLetter = true;
+  for (let index = 0; index < segmentEnd; index += 1)
+    if (isLetterChar(line[index])) hasLetter = true;
   if (!hasLetter) return null;
   const rest = applyBoundaryRules(line.slice(restStart, line.length), numbersMoved);
   const punctuationEnd = skipForward(line, 0, segmentEnd, isSentencePunctuation);
@@ -1120,7 +1240,9 @@ function reorderMixedRuns(line) {
   let output = line.slice(0, coreStart);
   for (let runIndex = runs.length - 1; runIndex >= 0; runIndex -= 1) {
     const part = line.slice(runs[runIndex].start, runs[runIndex].end);
-    output += runs[runIndex].isRtl ? moveLeadingPunctuationToEnd(part) : part;
+    output += runs[runIndex].isRtl
+      ? moveLeadingPunctuationToEnd(part, { allowLeadingGuillemet: false })
+      : part;
     if (runIndex > 0) output += line.slice(runs[runIndex - 1].end, runs[runIndex].start);
   }
   output += line.slice(coreEnd, line.length);
@@ -1134,7 +1256,7 @@ function applyBoundaryRules(line, numbersMoved) {
     restoreTrailingDisplacedOpeningBracket(line, numbersMoved) ??
     restoreTrailingLatinSegment(line, numbersMoved) ??
     reorderMixedRuns(line) ??
-    restoreDoubleDash(line) ??
+    restoreDoubleDash(line, numbersMoved) ??
     (numbersMoved ? restoreLeadingRun(line) : null) ??
     repairPunctuation(line, numbersMoved)
   );
@@ -1163,11 +1285,13 @@ function hasMixedBoundaryEvidence(line, profile) {
     const bodyStart = skipForward(line, dash + 1, end, (c) => /\s/.test(c));
     if (bodyStart < end) {
       const body = line.slice(bodyStart, end);
-      if (isBoundarySwapTelltale(body) || leadingOpenBracketOrClosing(body, body.length)) return true;
+      if (isBoundarySwapTelltale(body) || leadingOpenBracketOrClosing(body, body.length))
+        return true;
     }
   }
   return false;
 }
+// Leaves out guillemets, so logical multi-line quotes stay untouched in MIXED_BOUNDARY tracks.
 function leadingOpenBracketOrClosing(line, end) {
   return (
     leadingOpenBracketIsDisplacedClosing(line, end, "(", ")") ||
@@ -1179,7 +1303,9 @@ function startsWithEllipsis(line) {
   const end = contentEnd(line);
   const index = skipForward(line, 0, end, isBlankOrBidi);
   if (index >= end) return false;
-  return line[index] === ELLIPSIS || (line[index] === "." && index + 1 < end && line[index + 1] === ".");
+  return (
+    line[index] === ELLIPSIS || (line[index] === "." && index + 1 < end && line[index + 1] === ".")
+  );
 }
 function repairBoundaryLine(core, profile) {
   let current = fixReversedBracketPairs(core);
@@ -1217,9 +1343,21 @@ function isLtrRunStart(c) {
 }
 function isLtrInternalConnector(c) {
   return (
-    c === " " || c === "'" || c === "." || c === "," || c === ":" || c === "/" ||
-    c === "-" || c === "_" || c === "@" || c === "?" || c === "=" || c === "&" ||
-    c === "#" || c === "%" || c === "+"
+    c === " " ||
+    c === "'" ||
+    c === "." ||
+    c === "," ||
+    c === ":" ||
+    c === "/" ||
+    c === "-" ||
+    c === "_" ||
+    c === "@" ||
+    c === "?" ||
+    c === "=" ||
+    c === "&" ||
+    c === "#" ||
+    c === "%" ||
+    c === "+"
   );
 }
 function splitVisualSegments(line) {
@@ -1285,12 +1423,7 @@ function reverseFullVisualLine(line, reverseDigits) {
 function isAlreadyWrapped(line) {
   const end = contentEnd(line);
   const start = skipForward(line, 0, end, (c) => /\s/.test(c));
-  return (
-    start + 2 < end &&
-    line[start] === RLE &&
-    line[start + 1] === RLM &&
-    line[end - 1] === PDF
-  );
+  return start + 2 < end && line[start] === RLE && line[start + 1] === RLM && line[end - 1] === PDF;
 }
 function wrapRtlLine(line, appendCr) {
   const clean = stripOuterBidiControls(line);
@@ -1307,6 +1440,8 @@ export function fixSubtitleRtlLine(line, profile = createRtlProfile()) {
   if (!body) return value;
   let core = stripOuterBidiControls(body);
   if (!core || !containsStrongRtl(core)) return value;
+  const tags = core.slice(0, leadingOverrideTagEnd(core));
+  core = core.slice(tags.length);
   if (profile.normalizePresentationForms && hasArabicPresentationForm(core)) {
     core = normalizeArabicPresentationForms(core);
   }
@@ -1327,7 +1462,7 @@ export function fixSubtitleRtlLine(line, profile = createRtlProfile()) {
     default:
       break;
   }
-  return wrapRtlLine(core, hasCr);
+  return wrapRtlLine(tags + core, hasCr);
 }
 
 export function fixSubtitleRtlText(text, profile = createRtlProfile()) {
@@ -1346,9 +1481,7 @@ export function fixSubtitleRtlCueText(cue, profile = createRtlProfile()) {
 export function fixSubtitleRtlSyncCues(cues = [], profile = null) {
   const list = Array.isArray(cues) ? cues : [];
   if (!list.length) return list;
-  const resolved =
-    profile ||
-    analyzeRtlLines(list.flatMap((cue) => splitLines(cue?.text || "")));
+  const resolved = profile || analyzeRtlLines(list.flatMap((cue) => splitLines(cue?.text || "")));
   let changed = false;
   const result = list.map((cue) => {
     if (!cue?.text || !containsStrongRtl(cue.text)) return cue;

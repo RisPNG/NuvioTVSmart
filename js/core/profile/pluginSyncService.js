@@ -44,11 +44,7 @@ function ensurePluginServiceReady({ force = true } = {}) {
   // The readiness barrier belongs to the TV service transports. Browser test
   // and development runs use the direct transport and must not be rejected by
   // the absence of a packaged TV service.
-  if (
-    (!Platform.isTizen() && !Platform.isWebOS()) ||
-    !areTizenPluginsSupported() ||
-    !AuthManager.isAuthenticated
-  ) {
+  if (!Platform.isTv() || !areTizenPluginsSupported() || !AuthManager.isAuthenticated) {
     return Promise.resolve({ status: "skipped" });
   }
 

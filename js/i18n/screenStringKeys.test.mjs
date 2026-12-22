@@ -21,10 +21,13 @@ const screens = {
     "detail.noCast"
   ],
   "js/ui/screens/collection/folderDetailScreenMethods-01-get-route-state-key.js": [
-    "folder_detail_not_found",
-    "common.loading"
+    "folder_detail_not_found"
   ],
-  "js/ui/screens/collection/folderDetailScreenMethods-03-render.js": ["common.loading"]
+  "js/ui/screens/collection/folderDetailScreenMethods-03-render.js": [
+    "collections_tab_all",
+    "collections_tab_combined",
+    "action_load_more"
+  ]
 };
 
 const hardCoded = [
@@ -59,4 +62,23 @@ test("every key these screens use exists in English and Romanian", () => {
       assert.ok(romanian.has(key), `values-ro/strings.xml is missing ${key}`);
     }
   }
+});
+
+test("a text looked up without a fallback exists, so no raw key reaches the screen", () => {
+  const known = keysIn(read("res/values/strings.xml"));
+  const source = read("js/i18n/index.js");
+  const aliases = new Set(
+    [...source.matchAll(/^\s+"?([\w.]+)"?:\s*"([\w.]+)",?$/gm)]
+      .filter((match) => known.has(match[2]))
+      .map((match) => match[1])
+  );
+  const missing = fs
+    .readdirSync(new URL("../../js", import.meta.url), { recursive: true })
+    .filter((file) => file.endsWith(".js"))
+    .flatMap((file) =>
+      [...read(`js/${file}`).matchAll(/(?<![\w.])(?:t|I18n\.t)\(\s*"([\w.]+)"\s*\)/g)]
+        .filter(([, key]) => !known.has(key) && !aliases.has(key))
+        .map(([, key]) => `${file}: ${key}`)
+    );
+  assert.deepEqual(missing, []);
 });

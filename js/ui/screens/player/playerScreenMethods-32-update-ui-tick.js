@@ -2,7 +2,6 @@ import { syncPlayerPlaybackBadges } from "./playerPlaybackBadges.js";
 import { syncHtmlSubtitleClearance } from "./subtitleOverlayClearance.js";
 import { buildPlayerSlowTickStateKey, shouldRunPlayerSlowTick } from "./playerUiTickCadence.js";
 import { MediaServerScrobbleService } from "../../../data/mediaserver/mediaServerScrobbleService.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 
 // Playback progress arrives from several sources at once (native timeupdate at
@@ -477,13 +476,15 @@ export function createPlayerScreenMethods32() {
         this.dismissPauseOverlay();
         const resumed = PlayerController.resume();
         if (resumed === false) {
-          this.paused = !this.tizenAvPlayConnectionRetryTimer;
+          // Before the first frame the startup timers recover a dead session, so PLAY ends the pause.
+          this.paused = Boolean(this.hasPresentedPlaybackFrame) && !this.tizenAvPlayConnectionRetryTimer;
           this.updateMediaSessionPlaybackState();
           this.setControlsVisible(true, { focus: focusControls && !preserveProgressFocus });
           if (preserveProgressFocus) {
             this.controlFocusZone = "progress";
           }
           this.renderControlButtons();
+          this.restartStartupWaitOnPlay?.();
           return;
         }
         this.paused = false;
@@ -501,6 +502,7 @@ export function createPlayerScreenMethods32() {
           this.controlFocusZone = "progress";
         }
         this.renderControlButtons();
+        this.restartStartupWaitOnPlay?.();
         return;
       }
 

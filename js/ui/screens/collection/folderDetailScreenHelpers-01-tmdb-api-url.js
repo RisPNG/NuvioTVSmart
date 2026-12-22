@@ -1,51 +1,6 @@
-import { Router } from "../../navigation/routerState.js";
-
-import { ScreenUtils } from "../../navigation/screen.js";
-
 import { Environment } from "../../../platform/environment.js";
 
-import { addonRepository } from "../../../data/repository/addonRepository.js";
-
-import { catalogRepository } from "../../../data/repository/catalogRepository.js";
-
-import { watchedItemsRepository } from "../../../data/repository/watchedItemsRepository.js";
-
-import { watchedTitleStateRepository } from "../../../data/repository/watchedTitleStateRepository.js";
-
-import { CollectionsStore } from "../../../data/local/collectionsStore.js";
-
-import { LayoutPreferences } from "../../../data/local/layoutPreferences.js";
-
-import { TmdbService } from "../../../core/tmdb/tmdbService.js";
-
-import { TmdbSettingsStore } from "../../../data/local/tmdbSettingsStore.js";
-
-import { TmdbMetadataService } from "../../../core/tmdb/tmdbMetadataService.js";
-
-import { catalogSkipStep, catalogSupportsExtra } from "../../../core/addons/homeCatalogs.js";
-
 import { toTraktImageUrl } from "../../../core/trakt/traktImageUrl.js";
-
-import { TMDB_API_KEY, TRAKT_API_URL, TRAKT_CLIENT_ID } from "../../../config.js";
-
-import {
-  HomeScreen,
-  buildModernHomeSizingStyle,
-  buildModernHeroPresentation,
-  createPosterCardMarkup,
-  createSeeAllCardMarkup,
-  escapeAttribute,
-  escapeHtml,
-  formatCatalogRowTitle,
-  normalizeCollectionFolderItem,
-  renderContinueWatchingSection
-} from "../home/homeScreen.js";
-
-import { renderModernHomeLayout } from "../home/modernHomeLayout.js";
-
-import { buildWatchedTitleIdSet, isTitleItemWatched, renderTitleWatchedBadge } from "../../components/watchedTitleBadge.js";
-
-import { renderLoadingIndicator } from "../../components/loadingIndicator.js";
 
 export const TMDB_API_URL = "https://api.themoviedb.org/3";
 
@@ -172,22 +127,6 @@ export function normalizeItem(item = {}, fallbackType = "movie") {
   };
 }
 
-export function buildHeroDisplay(item = null) {
-  const normalized = normalizeItem(item || null);
-  if (!normalized?.id) {
-    return null;
-  }
-  const typeLabel = normalized.type === "series" ? "Series" : normalized.type === "tv" ? "TV" : "Movie";
-  const year = firstNonEmpty(normalized.releaseInfo);
-  return {
-    title: normalized.name || "Untitled",
-    description: firstNonEmpty(normalized.description) || " ",
-    logo: firstNonEmpty(normalized.logo),
-    backdrop: firstNonEmpty(normalized.background, normalized.poster),
-    meta: [typeLabel, year].filter(Boolean)
-  };
-}
-
 export function buildFolderHeroSeed(folder = null) {
   if (!folder) {
     return null;
@@ -219,7 +158,7 @@ export function sourceType(source = {}) {
   return rawType || "movie";
 }
 
-export function buildFolderSourceRows(tabs = []) {
+export function buildFolderSourceRows(tabs = [], { classic = false, renderStatus = null } = {}) {
   return tabs
     .filter((tab) => !tab.isAllTab)
     .map((tab, index) => {
@@ -228,6 +167,8 @@ export function buildFolderSourceRows(tabs = []) {
       const rowKey = tab.key || `folder_source_${index}`;
       return {
         homeCatalogKey: rowKey,
+        // Cards already added by scrolling stay in the row when it is drawn again.
+        visibleItemCount: Number(tab.visibleItemCount || 0),
         folderTabIndex: sourceTabIndex >= 0 ? sourceTabIndex : index,
         addonId: tab.source?.addonId || tab.source?.provider || "collection",
         addonBaseUrl: tab.source?.addonBaseUrl || "",
@@ -246,14 +187,16 @@ export function buildFolderSourceRows(tabs = []) {
             nextSkip: Math.max(0, Number(tab.nextSkip || 0))
           }
         },
-        loadingItems: tab.loading
-          ? Array.from({ length: FOLDER_LOADING_ROW_ITEM_COUNT }, (_, loadingIndex) => ({
-              id: `${rowKey}__loading_${loadingIndex}`,
-              name: "Loading",
-              isLoading: true
-            }))
-          : null,
-        suppressPosterText: true
+        statusMarkup: classic && !tab.items?.length && (tab.loading || tab.error) ? renderStatus(tab) : "",
+        loadingItems:
+          tab.loading && !classic
+            ? Array.from({ length: FOLDER_LOADING_ROW_ITEM_COUNT }, (_, loadingIndex) => ({
+                id: `${rowKey}__loading_${loadingIndex}`,
+                name: "Loading",
+                isLoading: true
+              }))
+            : null,
+        suppressPosterText: !classic
       };
     });
 }

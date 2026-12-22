@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import * as internals from "./settingsScreenContext.js";
 import { BrowserTorrentResolver } from "../../../core/p2p/browserTorrentResolver.js";
 

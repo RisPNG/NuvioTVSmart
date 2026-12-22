@@ -1,11 +1,8 @@
-/* eslint-disable no-unused-vars */
 import * as internals from "./calendarScreen.js";
 
 export function createCalendarScreenMethods03() {
   const {
-    Router,
     ScreenUtils,
-    LayoutPreferences,
     I18n,
     bindRootSidebarEvents,
     renderRootSidebar,
@@ -72,7 +69,7 @@ export function createCalendarScreenMethods03() {
       const updating = Boolean(this.isRefreshing && (this.allDays || []).length);
       return `
         <header class="calendar-header">
-          <h1 class="calendar-title">${escapeHtml(t("calendar_title", {}, "Calendar"))}</h1>
+          <h1 class="calendar-title${this.layoutPrefs?.modernSidebar && !this.layoutPrefs?.collapseSidebar ? " is-covered-by-pill" : ""}">${escapeHtml(t("calendar_title", {}, "Calendar"))}</h1>
           <span class="calendar-updating${updating ? " is-visible" : ""}" aria-hidden="${updating ? "false" : "true"}">${escapeHtml(t("calendar_updating", {}, "Updating…"))}</span>
           <div class="calendar-view-switcher" role="tablist">
             ${this.renderViewModeButton("month", "calendar_view_month", "Month")}
@@ -283,7 +280,7 @@ export function createCalendarScreenMethods03() {
       `;
     },
 
-    renderCalendarDayRow(item, index) {
+    renderCalendarDayRow(item) {
       const key = calendarItemKey(item);
       const useThumbnails = this.layoutPrefs?.useEpisodeThumbnailsInCw !== false;
       const thumbnail = useThumbnails

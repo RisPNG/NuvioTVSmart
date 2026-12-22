@@ -1,26 +1,9 @@
-/* eslint-disable no-unused-vars */
-
 import { AuthManager } from "../../core/auth/authManager.js";
-
-import { toTraktImageUrl } from "../../core/trakt/traktImageUrl.js";
-
-import { SavedLibrarySyncService } from "../../core/profile/savedLibrarySyncService.js";
 
 import { ProfileManager } from "../../core/profile/profileManager.js";
 
 import { LocalStore } from "../../core/storage/localStore.js";
 
-import { savedLibraryRepository } from "./savedLibraryRepository.js";
-
-import { metaRepository } from "./metaRepository.js";
-
-import { requestJson, TraktAuthService } from "./traktAuthService.js";
-
-import { TraktLibrarySourceMode, TraktSettingsStore } from "../local/traktSettingsStore.js";
-
-import { SimklAuthService } from "./simklAuthService.js";
-
-import { SimklSyncService } from "./simklSyncService.js";
 import { invalidateLibraryBadgeIndex } from "../../core/tracking/libraryBadgeIndex.js";
 
 export const LibrarySourceMode = {
@@ -64,6 +47,8 @@ export const TRAKT_PAGE_LIMIT = 100;
 export const TRAKT_LIST_FETCH_CONCURRENCY = 3;
 
 export const TRAKT_LIBRARY_CACHE_TTL_MS = 60 * 1000;
+
+export const TRAKT_LIBRARY_FULL_REFRESH_MS = 24 * 60 * 60 * 1000;
 
 export const META_TIMEOUT_MS = 2200;
 
@@ -135,7 +120,10 @@ export function createEmptyRemoteState() {
   return {
     nextListId: 1,
     syncedAt: 0,
-    activityMarker: "",
+    // Android TraktLibraryMarkers: the Trakt activity this copy was read at.
+    watchlistUpdatedAt: "",
+    listsUpdatedAt: "",
+    fullRefreshAt: 0,
     watchlist: [],
     lists: [],
     listItems: {}
@@ -146,7 +134,9 @@ export function cloneState(state) {
   return {
     nextListId: Number(state?.nextListId || 1),
     syncedAt: Number(state?.syncedAt || 0),
-    activityMarker: String(state?.activityMarker || ""),
+    watchlistUpdatedAt: String(state?.watchlistUpdatedAt || ""),
+    listsUpdatedAt: String(state?.listsUpdatedAt || ""),
+    fullRefreshAt: Number(state?.fullRefreshAt || 0),
     watchlist: Array.isArray(state?.watchlist) ? state.watchlist.map((entry) => ({ ...entry })) : [],
     lists: Array.isArray(state?.lists) ? state.lists.map((entry) => ({ ...entry })) : [],
     listItems: Object.fromEntries(

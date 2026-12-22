@@ -69,8 +69,7 @@ function toLibraryItem(item = {}) {
 function membershipHasSourceItem(membership = {}, sourceMode = "") {
   const local = sourceMode === LibrarySourceMode.LOCAL;
   return Object.entries(membership || {}).some(
-    ([key, selected]) =>
-      selected === true && String(key).startsWith("local:status:") === local
+    ([key, selected]) => selected === true && String(key).startsWith("local:status:") === local
   );
 }
 
@@ -231,7 +230,7 @@ export async function createPosterListPickerState(state) {
   const tabs =
     typeof libraryRepository.getMembershipListTabs === "function"
       ? await libraryRepository
-          .getMembershipListTabs({ sourceMode })
+          .getMembershipListTabs({ sourceMode, wait: false })
           .catch(() => libraryRepository.getListTabs({ sourceMode }).catch(() => []))
       : await libraryRepository.getListTabs({ sourceMode }).catch(() => []);
   const contentType = item.type || "movie";
@@ -241,15 +240,17 @@ export async function createPosterListPickerState(state) {
       : [{ key: "local", title: t("detail.library", {}, "Library"), type: "local" }];
   const libraryItem = toLibraryItem(item);
   const snapshot = await libraryRepository
-    .getMembershipSnapshot(libraryItem, { sourceMode })
+    .getMembershipSnapshot(libraryItem, { sourceMode, wait: false })
     .catch(() => ({ listMembership: {} }));
+  const membership = Object.fromEntries(
+    resolvedTabs.map((tab) => [tab.key, Boolean(snapshot?.listMembership?.[tab.key])])
+  );
   return {
     item: libraryItem,
     sourceMode,
     tabs: resolvedTabs,
-    membership: Object.fromEntries(
-      resolvedTabs.map((tab) => [tab.key, Boolean(snapshot?.listMembership?.[tab.key])])
-    ),
+    membership,
+    initialMembership: membership,
     error: ""
   };
 }
@@ -263,9 +264,7 @@ export function getPosterListPickerOptions(picker) {
   return [
     ...tabs.map((tab) => ({
       action: `toggleLibraryList:${tab.key}`,
-      label: tab.titleKey
-        ? t(tab.titleKey, {}, tab.title || tab.key || "")
-        : tab.title || tab.key,
+      label: tab.titleKey ? t(tab.titleKey, {}, tab.title || tab.key || "") : tab.title || tab.key,
       selected: membership[tab.key] === true,
       // Android PosterListPickerDialog: the check follows the list name.
       checkPlacement: "end",
@@ -409,6 +408,7 @@ export class PosterOptionsDialogController {
       })),
       panelClassName: "poster-list-picker-dialog-panel",
       actionsClassName: "poster-list-picker-actions",
+      endKeyFocusesLast: true,
       onDismiss: () => this.destroy()
     }).mount(document.body);
     return true;
@@ -455,7 +455,8 @@ export class PosterOptionsDialogController {
         await libraryRepository.applyMembershipChanges(
           this.listPicker.item,
           {
-            desiredMembership: this.listPicker.membership || {}
+            desiredMembership: this.listPicker.membership || {},
+            initialMembership: this.listPicker.initialMembership
           },
           {
             destructiveRemovalConfirmed: normalizedAction === "confirmDestructiveSimklRemoval",

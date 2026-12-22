@@ -1,5 +1,4 @@
 import { customPosterForItem, posterFallbackAttributes } from "../../../core/poster/customPoster.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./tmdbEntityBrowseScreen.js";
 
 export function createTmdbEntityBrowseScreenMethods01() {
@@ -171,6 +170,9 @@ export function createTmdbEntityBrowseScreenMethods01() {
         this.render();
         void this.refreshWatchedTitleIds().then(() => {
           if (token === this.loadToken && Router.getCurrent() === "tmdbEntityBrowse") {
+            // The watched marks load after the page is drawn; keep the card the user is on now.
+            this.captureViewState();
+            this.pendingRestoreFocus = true;
             this.render();
           }
         });

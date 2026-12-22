@@ -1,11 +1,7 @@
 import { trackingErrorMessage } from "../../components/trackingErrorMessage.js";
-import {
-  membershipHasSavedItemForSource,
-  toggleMembershipSelection
-} from "../../../core/tracking/trackingLibraryMembership.js";
+import { membershipHasSavedItemForSource, toggleMembershipSelection } from "../../../core/tracking/trackingLibraryMembership.js";
 import { SimklSyncService } from "../../../data/repository/simklSyncService.js";
 import { ProfileManager } from "../../../core/profile/profileManager.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
 
 export function createMetaDetailsScreenMethods15() {
@@ -13,7 +9,6 @@ export function createMetaDetailsScreenMethods15() {
     watchProgressRepository,
     watchedItemsRepository,
     libraryRepository,
-    LibrarySourceMode,
     detailWatchedEnrichmentService,
     watchedSeriesReconciliationService,
     TraktSettingsStore,
@@ -81,16 +76,27 @@ export function createMetaDetailsScreenMethods15() {
         videoId: episode.id,
         watchedAt: Date.now()
       };
+      let message = null;
+      let isError = true;
       try {
-        if (rewatched) {
-          await SimklSyncService.markRewatched(item);
+        const outcome = rewatched ? await SimklSyncService.markRewatched(item) : await SimklSyncService.unmarkRewatched(item);
+        if (!rewatched) {
+          message = t("detail_episode_marked_not_rewatched", {}, "Episode marked as not rewatched");
+          isError = false;
+        } else if (outcome === "recorded") {
+          message = t("detail_episode_marked_rewatched", {}, "Episode marked as rewatched");
+          isError = false;
+        } else if (outcome === "too_soon") {
+          message = t("detail_rewatch_too_soon", {}, "Simkl did not record this rewatch: the episode was watched less than 48 hours ago.");
         } else {
-          await SimklSyncService.unmarkRewatched(item);
+          message = t("detail_rewatch_not_recorded", {}, "Simkl did not record this rewatch.");
         }
       } catch (error) {
         console.warn("Simkl rewatch update failed", error);
+        message = t("detail_error_update_episode_watched_failed", {}, "Failed to update episode watched status");
       }
       if (!current()) return false;
+      this.showDetailMessage(message, isError);
       await this.refreshEpisodePlaybackState();
       if (!current()) return false;
       this.episodeHoldMenu = null;
@@ -261,17 +267,15 @@ export function createMetaDetailsScreenMethods15() {
           await libraryRepository.applyMembershipChanges(
             this.libraryListMenu.item,
             {
-              desiredMembership: this.libraryListMenu.membership || {}
+              desiredMembership: this.libraryListMenu.membership || {},
+              initialMembership: this.libraryListMenu.initialMembership
             },
             {
               destructiveRemovalConfirmed: action === "confirmDestructiveSimklRemoval",
               sourceMode: this.libraryListMenu.sourceMode
             }
           );
-          this.isSavedInLibrary = membershipHasSavedItemForSource(
-            this.libraryListMenu.membership || {},
-            this.libraryListMenu.sourceMode
-          );
+          this.isSavedInLibrary = membershipHasSavedItemForSource(this.libraryListMenu.membership || {}, this.libraryListMenu.sourceMode);
           this.closeHeroMenus({ restoreFocus: false });
           this.syncDetailActionButtons();
         } catch (error) {
@@ -285,21 +289,6 @@ export function createMetaDetailsScreenMethods15() {
         return true;
       }
       return false;
-    },
-    renderCastCards() {
-      if (!Array.isArray(this.castItems) || !this.castItems.length) {
-        return "";
-      }
-      return this.castItems
-        .map(
-          (person) => `
-          <div class="card focusable">
-            <div style="font-weight:700;">${person.name}</div>
-            <div style="opacity:0.8;">Cast</div>
-          </div>
-        `
-        )
-        .join("");
     },
     shouldRenderCommentsSection() {
       return Boolean(

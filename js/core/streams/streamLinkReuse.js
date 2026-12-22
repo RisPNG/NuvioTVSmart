@@ -50,6 +50,8 @@ export function saveReusableStreamLink(
   const torrent = Boolean(
     torrentState || (!isReusableHttpUrl(url) && /^[0-9a-f]{40}$/i.test(hash))
   );
+  // The local engine's address ends with its session: keep the release instead.
+  const usenet = [candidate, raw, nestedRaw].find((value) => value.builtInUsenet && value.nzbUrl);
   const fileIdx = [torrentState?.fileIdx, candidate.fileIdx, raw.fileIdx, resolve.fileIdx].find(
     (value) => value != null && Number.isInteger(Number(value)) && Number(value) >= 0
   );
@@ -68,7 +70,15 @@ export function saveReusableStreamLink(
   return StreamLinkCacheStore.save(
     screen.params || {},
     {
-      url: torrent ? "" : String(url || "").trim(),
+      url: torrent || usenet ? "" : String(url || "").trim(),
+      ...(usenet
+        ? {
+            nzbUrl: usenet.nzbUrl,
+            publishedAt: usenet.publishedAt ?? null,
+            usenetSeason: usenet.usenetSeason ?? null,
+            usenetEpisode: usenet.usenetEpisode ?? null
+          }
+        : {}),
       streamId: String(candidate.id || ""),
       streamName: String(name || "").trim(),
       streamTitle,
@@ -76,11 +86,13 @@ export function saveReusableStreamLink(
       quality,
       visualTags,
       parsedHdr,
-      headers: torrent ? {} : headers || hints.proxyHeaders?.request || {},
+      headers: torrent || usenet ? {} : headers || hints.proxyHeaders?.request || {},
       filename:
         hints.filename || candidate.filename || raw.filename || launchHints.filename || null,
       // ClearKey streams are useless without their pairs: keep them with the link.
       clearKeys: hints.clearKeys || candidate.clearKeys || raw.clearKeys || null,
+      audioDelayMs: hints.audioDelayMs ?? null,
+      audioDelayLanguage: hints.audioDelayLanguage ?? null,
       videoHash: hints.videoHash || raw.videoHash || launchHints.videoHash || null,
       videoSize: hints.videoSize ?? raw.videoSize ?? launchHints.videoSize ?? null,
       bingeGroup: hints.bingeGroup || null,
@@ -131,6 +143,8 @@ export function cachedStreamLinkCandidate(cached) {
     sourceType: cached.sourceType,
     behaviorHints: {
       clearKeys: cached.clearKeys || null,
+      audioDelayMs: cached.audioDelayMs ?? null,
+      audioDelayLanguage: cached.audioDelayLanguage ?? null,
       filename: cached.filename,
       videoHash: cached.videoHash,
       videoSize: cached.videoSize,

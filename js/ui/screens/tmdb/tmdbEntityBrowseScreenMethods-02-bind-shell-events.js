@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import * as internals from "./tmdbEntityBrowseScreen.js";
 import { focusWithoutScroll } from "../../navigation/focusWithoutScroll.js";
 
@@ -277,9 +276,15 @@ export function createTmdbEntityBrowseScreenMethods02() {
         this.loadingRails.delete(key);
         rail.isLoading = false;
         if (token === this.loadToken) {
+          // The user may have moved while the page loaded.
+          this.captureViewState();
+          this.pendingRestoreFocus = true;
           this.render();
           void this.refreshWatchedTitleIds().then(() => {
             if (token === this.loadToken && Router.getCurrent() === "tmdbEntityBrowse") {
+              // The watched marks load after the page is drawn; keep the card the user is on now.
+              this.captureViewState();
+              this.pendingRestoreFocus = true;
               this.render();
             }
           });

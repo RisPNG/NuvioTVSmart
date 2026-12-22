@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 import { subtitleFontName } from "../../../core/player/subtitleFonts.js";
 import { isEditingHdrSubtitleStyle, normalizeHdrBrightness, normalizeHdrTextColor } from "../../../core/player/hdrSubtitleStyle.js";
@@ -41,9 +40,7 @@ export function createPlayerScreenMethods52() {
       }
 
       const conversionPending =
-        fallbackOption.requiresAudioConversion &&
-        !PlayerController.webOsDtsAudioState &&
-        !PlayerController.tizenDtsAudioState;
+        fallbackOption.requiresAudioConversion && !PlayerController.webOsDtsAudioState && !PlayerController.tizenDtsAudioState;
       if (!fallbackOption.selected || conversionPending) {
         this.startupAudioPreferenceApplying = true;
         try {

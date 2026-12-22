@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 
 // Android keeps the same player buffering/retrying while the network is slow.
@@ -19,8 +18,7 @@ export function createPlayerScreenMethods38() {
     Environment,
     WEBOS_NATIVE_STARTUP_LOADING_EXTENSION_MS,
     WEBOS_HLS_PLAYBACK_RECOVERY_MAX_ATTEMPTS,
-    logEngineFsDebug,
-    t
+    logEngineFsDebug
   } = internals;
 
   return {
@@ -39,7 +37,8 @@ export function createPlayerScreenMethods38() {
         if (
           this.isExternalFrameMode() ||
           (!this.loadingVisible && !this.bufferingActive) ||
-          (!startup && this.paused) ||
+          // During startup only a pause that PLAY can end counts: PLAY starts this timer again.
+          (this.paused && (!startup || this.getPlaybackControlPaused())) ||
           !this.activePlaybackUrl
         ) {
           return;
@@ -338,14 +337,6 @@ export function createPlayerScreenMethods38() {
         }
         this.updateUiTick();
       }, timeoutMs);
-    },
-    getSubtitleTabs() {
-      return [
-        { id: "builtIn", label: t("subtitle_tab_builtin", {}, "Built-in") },
-        { id: "addons", label: t("subtitle_tab_addons", {}, "Addons") },
-        { id: "style", label: t("subtitle_tab_style", {}, "Style") },
-        { id: "delay", label: t("subtitle_tab_delay", {}, "Delay") }
-      ];
     }
   };
 }

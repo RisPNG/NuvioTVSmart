@@ -20,7 +20,11 @@ let runGeneration = 0;
 // Android reads the fully-watched series the rest of the app already derived.
 // Smart keeps the root watched markers locally; provider/episode history also
 // gets that aggregate from the watched-title projection without writing it back.
-export async function resolveFullyWatchedSeriesIds(items = [], watched = [], { projector = null } = {}) {
+export async function resolveFullyWatchedSeriesIds(
+  items = [],
+  watched = [],
+  { projector = null } = {}
+) {
   const result = fullyWatchedSeriesIdsFrom(watched);
   const seriesItems = (Array.isArray(items) ? items : []).filter((item) =>
     isSeriesLikeLibraryType(item?.contentType || item?.type)
@@ -71,19 +75,6 @@ export async function resolveFullyWatchedSeriesIds(items = [], watched = [], { p
     console.warn("Library status fully-watched projection failed", error);
   }
   return result;
-}
-
-export function computeLibraryStatusChanges(profileId, fullyWatchedSeriesIds = null) {
-  const pid = String(profileId || "1");
-  const items = SavedLibraryStore.listForProfile(pid);
-  if (!items.length) return [];
-  const watched = WatchedItemsStore.listForProfile(pid);
-  return libraryStatusChanges(
-    items,
-    WatchProgressStore.listForProfile(pid),
-    watched,
-    fullyWatchedSeriesIds || fullyWatchedSeriesIdsFrom(watched)
-  );
 }
 
 async function run(profileId, generation) {

@@ -1,7 +1,6 @@
 import { buildNextFilename } from "../../../core/streams/filenameEpisodeMatcher.js";
 import { scraperIdFromPluginBingeGroup } from "../../../core/streams/pluginBingeGroup.js";
 import { USENET_GROUP_NAME } from "../../../core/usenet/builtInUsenetService.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 
 export function createPlayerScreenMethods23() {
@@ -122,7 +121,11 @@ export function createPlayerScreenMethods23() {
       const cache = this.streamCandidatesByVideoId || (this.streamCandidatesByVideoId = new Map());
       if (!forceRefresh && cache.has(cacheKey)) {
         const cached = cache.get(cacheKey);
-        const cachedStreams = orderStreamsByAddonOrder(Array.isArray(cached) ? cached.map((stream) => ({ ...stream })) : [], [], orderOptions());
+        const cachedStreams = orderStreamsByAddonOrder(
+          Array.isArray(cached) ? cached.map((stream) => ({ ...stream })) : [],
+          [],
+          orderOptions()
+        );
         options.onChunk?.(cachedStreams);
         return cachedStreams;
       }
@@ -134,7 +137,11 @@ export function createPlayerScreenMethods23() {
       // an already running next-episode prefetch, rather than await its final result.
       if (!forceRefresh && !options.onChunk && loadPromises.has(cacheKey)) {
         const loaded = await loadPromises.get(cacheKey);
-        const loadedStreams = orderStreamsByAddonOrder(Array.isArray(loaded) ? loaded.map((stream) => ({ ...stream })) : [], [], orderOptions());
+        const loadedStreams = orderStreamsByAddonOrder(
+          Array.isArray(loaded) ? loaded.map((stream) => ({ ...stream })) : [],
+          [],
+          orderOptions()
+        );
         options.onChunk?.(loadedStreams);
         return loadedStreams;
       }
@@ -156,16 +163,11 @@ export function createPlayerScreenMethods23() {
               return;
             }
             partialItems = mergeStreamItems(partialItems, chunkItems);
-            options.onChunk?.(
-              orderStreamsByAddonOrder(partialItems, [], orderOptions()).map((stream) => ({ ...stream }))
-            );
+            options.onChunk?.(orderStreamsByAddonOrder(partialItems, [], orderOptions()).map((stream) => ({ ...stream })));
           }
         })
         .then((streamResult) => {
-          const mergedItems = mergeStreamItems(
-            partialItems,
-            streamResult?.status === "success" ? flattenStreamGroups(streamResult) : []
-          );
+          const mergedItems = mergeStreamItems(partialItems, streamResult?.status === "success" ? flattenStreamGroups(streamResult) : []);
           if (mergedItems.length) {
             // Keep canonical source order in the cache so a later preferred
             // addon or preference change can reorder it without drift.
@@ -197,12 +199,7 @@ export function createPlayerScreenMethods23() {
     },
     getCurrentStreamAddonName() {
       const currentStream = this.getCurrentStreamCandidate() || this.getStreamCandidateByUrl?.(this.activePlaybackUrl);
-      return String(
-        currentStream?.addonName ||
-          currentStream?.raw?.addonName ||
-          currentStream?.streamOrigin?.addonName ||
-          ""
-      ).trim();
+      return String(currentStream?.addonName || currentStream?.raw?.addonName || currentStream?.streamOrigin?.addonName || "").trim();
     },
     async selectNextEpisodeStreamByAutoPlayPolicy(streamItems = [], settings = PlayerSettingsStore.getSnapshot(), options = {}) {
       if (!Array.isArray(streamItems) || !streamItems.length) {
@@ -213,17 +210,14 @@ export function createPlayerScreenMethods23() {
       const preferBingeGroup = Boolean(settings.streamAutoPlayPreferBingeGroupForNextEpisode);
       const shouldAutoSelectInManualMode = mode === "MANUAL" && (Boolean(settings.autoplayNextEpisode) || preferBingeGroup);
       const preferredBingeGroup = preferBingeGroup ? this.getCurrentStreamBingeGroup() : "";
-      const resolvedNextEpisode =
-        options.preferredAddonName === undefined ? this.resolveNextEpisodeInfo() : null;
+      const resolvedNextEpisode = options.preferredAddonName === undefined ? this.resolveNextEpisodeInfo() : null;
       const next = options.nextEpisode || resolvedNextEpisode || this.resolveNextEpisodeInfo();
       let preferredAddonName = "";
       if (preferBingeGroup) {
         preferredAddonName =
           options.preferredAddonName !== undefined
             ? String(options.preferredAddonName || "").trim()
-            : resolvedNextEpisode &&
-                next &&
-                String(resolvedNextEpisode.videoId || "") === String(next.videoId || "")
+            : resolvedNextEpisode && next && String(resolvedNextEpisode.videoId || "") === String(next.videoId || "")
               ? this.getCurrentStreamAddonName()
               : "";
       }
@@ -277,12 +271,12 @@ export function createPlayerScreenMethods23() {
       const hasPreferredBingeGroup = Boolean(preferBingeGroup && this.getCurrentStreamBingeGroup());
       const preferredAddonName = preferBingeGroup ? this.getCurrentStreamAddonName() : "";
       const autoPlayMode = String(settings.streamAutoPlayMode || "MANUAL").toUpperCase();
-      const shouldAutoSelectInManualMode =
-        autoPlayMode === "MANUAL" &&
-        (Boolean(settings.autoplayNextEpisode) || preferBingeGroup);
+      const shouldAutoSelectInManualMode = autoPlayMode === "MANUAL" && (Boolean(settings.autoplayNextEpisode) || preferBingeGroup);
       const effectiveSource = shouldAutoSelectInManualMode
         ? "ALL_SOURCES"
-        : String(settings.streamAutoPlaySource || "ALL_SOURCES").trim().toUpperCase();
+        : String(settings.streamAutoPlaySource || "ALL_SOURCES")
+            .trim()
+            .toUpperCase();
       const selectedAddons = shouldAutoSelectInManualMode
         ? []
         : Array.isArray(settings.streamAutoPlaySelectedAddons)
@@ -294,27 +288,19 @@ export function createPlayerScreenMethods23() {
           ? settings.streamAutoPlaySelectedPlugins
           : [];
       const preferredIsInstalled = installedAddonNames.has(preferredAddonName);
-      const preferredIsSource =
-        preferredIsInstalled || preferredAddonName === USENET_GROUP_NAME;
+      const preferredIsSource = preferredIsInstalled || preferredAddonName === USENET_GROUP_NAME;
       const preferredPassesFilters = preferredIsInstalled
-        ? effectiveSource !== "ENABLED_PLUGINS_ONLY" &&
-          (!selectedAddons.length || selectedAddons.includes(preferredAddonName))
-        : effectiveSource !== "INSTALLED_ADDONS_ONLY" &&
-          (!selectedPlugins.length || selectedPlugins.includes(preferredAddonName));
+        ? effectiveSource !== "ENABLED_PLUGINS_ONLY" && (!selectedAddons.length || selectedAddons.includes(preferredAddonName))
+        : effectiveSource !== "INSTALLED_ADDONS_ONLY" && (!selectedPlugins.length || selectedPlugins.includes(preferredAddonName));
       let holdForWatchedAddon = Boolean(
-        preferredAddonName &&
-          preferredIsSource &&
-          timeoutSeconds !== 0 &&
-          (preferredPassesFilters || hasPreferredBingeGroup)
+        preferredAddonName && preferredIsSource && timeoutSeconds !== 0 && (preferredPassesFilters || hasPreferredBingeGroup)
       );
       const watchedAddonOnly = (streams = []) => {
         const list = Array.isArray(streams) ? streams : [];
         if (!preferredAddonName) return [];
         return list.filter(
           (stream) =>
-            String(
-              stream?.addonName || stream?.raw?.addonName || stream?.streamOrigin?.addonName || ""
-            ).trim() === preferredAddonName
+            String(stream?.addonName || stream?.raw?.addonName || stream?.streamOrigin?.addonName || "").trim() === preferredAddonName
         );
       };
       const selectionOptions = { installedAddonNames, nextEpisode, preferredAddonName };
@@ -362,13 +348,7 @@ export function createPlayerScreenMethods23() {
             return;
           }
           if (timeoutElapsed) {
-            finish(
-              await this.selectNextEpisodeStreamByAutoPlayPolicy(
-                latestStreams,
-                settings,
-                selectionOptions
-              )
-            );
+            finish(await this.selectNextEpisodeStreamByAutoPlayPolicy(latestStreams, settings, selectionOptions));
           }
         })();
       };
@@ -378,11 +358,9 @@ export function createPlayerScreenMethods23() {
           timeoutElapsed = true;
           holdForWatchedAddon = false;
           if (latestStreams.length) {
-            void this.selectNextEpisodeStreamByAutoPlayPolicy(
-              latestStreams,
-              settings,
-              selectionOptions
-            ).then((selected) => finish(selected));
+            void this.selectNextEpisodeStreamByAutoPlayPolicy(latestStreams, settings, selectionOptions).then((selected) =>
+              finish(selected)
+            );
           }
         }, timeoutSeconds * 1000);
       }
@@ -401,13 +379,7 @@ export function createPlayerScreenMethods23() {
       })
         .then(async (streams) => {
           latestStreams = Array.isArray(streams) ? streams : latestStreams;
-          finish(
-            await this.selectNextEpisodeStreamByAutoPlayPolicy(
-              latestStreams,
-              settings,
-              selectionOptions
-            )
-          );
+          finish(await this.selectNextEpisodeStreamByAutoPlayPolicy(latestStreams, settings, selectionOptions));
         })
         .catch((error) => finish(null, error));
 

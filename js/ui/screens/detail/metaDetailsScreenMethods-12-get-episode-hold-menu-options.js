@@ -4,7 +4,6 @@ import { membershipHasSavedItemForSource } from "../../../core/tracking/tracking
 import { formatRating } from "../../components/ratingDialog.js";
 import { SimklSyncService } from "../../../data/repository/simklSyncService.js";
 import { SimklAuthService } from "../../../data/repository/simklAuthService.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
 import { seasonDisplayName } from "./seasonNavigation.js";
 import { LayoutPreferences } from "../../../data/local/layoutPreferences.js";
@@ -146,19 +145,14 @@ export function createMetaDetailsScreenMethods12() {
         return false;
       }
       const sourceMode = await libraryRepository.getSourceMode().catch(() => "local");
-      const snapshot = await libraryRepository
-        .getMembershipSnapshot(item, { sourceMode })
-        .catch((error) => {
-          console.warn("Detail library membership refresh failed", error);
-          return null;
-        });
+      const snapshot = await libraryRepository.getMembershipSnapshot(item, { sourceMode }).catch((error) => {
+        console.warn("Detail library membership refresh failed", error);
+        return null;
+      });
       if (token !== this.detailLoadToken || mutationToken !== (this.libraryMembershipMutationToken || 0) || !this.container || !snapshot) {
         return false;
       }
-      const isSavedInLibrary = membershipHasSavedItemForSource(
-        snapshot.listMembership || {},
-        sourceMode
-      );
+      const isSavedInLibrary = membershipHasSavedItemForSource(snapshot.listMembership || {}, sourceMode);
       if (this.isSavedInLibrary === isSavedInLibrary) {
         return true;
       }
@@ -292,7 +286,8 @@ export function createMetaDetailsScreenMethods12() {
       const focusRestore = { selector: `.series-season-btn[data-season="${season}"]` };
       this.destroyDetailHoldDialog();
       this.detailHoldDialog = new NuvioDialog({
-        title: seasonDisplayName(this.episodes, season) ??
+        title:
+          seasonDisplayName(this.episodes, season) ??
           (season === 0 ? t("episodes_specials", {}, "Specials") : t("detail.seasonLabel", { season }, "Season {{season}}")),
         subtitle: t("episodes_season_actions", {}, "Season actions"),
         widthVw: 37.5,
@@ -392,6 +387,7 @@ export function createMetaDetailsScreenMethods12() {
         })),
         panelClassName: "poster-list-picker-dialog-panel",
         actionsClassName: "poster-list-picker-actions",
+        endKeyFocusesLast: true,
         onDismiss: () => {
           this.detailHoldDialog = null;
           this.libraryListMenu = null;

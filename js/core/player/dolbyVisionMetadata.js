@@ -36,7 +36,9 @@ export function parseDolbyVisionBlSignalCompatibilityId(configBytes) {
 }
 
 export function parseDolbyVisionProfileFromCodec(codecs) {
-  const raw = String(codecs ?? "").trim().toLowerCase();
+  const raw = String(codecs ?? "")
+    .trim()
+    .toLowerCase();
   if (!raw) return null;
   const match = raw.match(DV_CODEC_PROFILE);
   if (!match) return null;
@@ -45,7 +47,9 @@ export function parseDolbyVisionProfileFromCodec(codecs) {
 }
 
 export function isNonDolbyVisionHevcDecoder(decoderName, supportsDolbyVision = null) {
-  const lower = String(decoderName ?? "").trim().toLowerCase();
+  const lower = String(decoderName ?? "")
+    .trim()
+    .toLowerCase();
   if (!lower) return false;
   if (typeof supportsDolbyVision === "boolean") return !supportsDolbyVision;
   const isDvDecoder =
@@ -98,7 +102,9 @@ export function formatDolbyVisionStreamInfoLabel({
     profilePart = `Profile ${effectiveProfile}`;
   }
 
-  const mime = String(activeVideoMimeType ?? "").trim().toLowerCase();
+  const mime = String(activeVideoMimeType ?? "")
+    .trim()
+    .toLowerCase();
   const isPlayingHevcBaseLayer =
     mime === "video/hevc" ||
     mime === "video/h265" ||
@@ -413,18 +419,12 @@ function parseRpuMapping(reader, header) {
     const elBitDepth = (header.elBitDepthMinus8 + 8) >>> 0;
     for (let component = 0; component < 3; component += 1) {
       nlq.nlqOffset.push(reader.readVar(elBitDepth));
-      nlq.vdrInMaxInt.push(
-        header.coefficientDataType === 0 ? reader.readUE() : 0
-      );
+      nlq.vdrInMaxInt.push(header.coefficientDataType === 0 ? reader.readUE() : 0);
       nlq.vdrInMax.push(reader.readVar(coefficientLength));
       if (mapping.nlqMethodIdc === 0) {
-        nlq.linearDeadzoneSlopeInt.push(
-          header.coefficientDataType === 0 ? reader.readUE() : 0
-        );
+        nlq.linearDeadzoneSlopeInt.push(header.coefficientDataType === 0 ? reader.readUE() : 0);
         nlq.linearDeadzoneSlope.push(reader.readVar(coefficientLength));
-        nlq.linearDeadzoneThresholdInt.push(
-          header.coefficientDataType === 0 ? reader.readUE() : 0
-        );
+        nlq.linearDeadzoneThresholdInt.push(header.coefficientDataType === 0 ? reader.readUE() : 0);
         nlq.linearDeadzoneThreshold.push(reader.readVar(coefficientLength));
       }
     }
@@ -475,10 +475,9 @@ function parseVdrDmData(reader, header) {
     reader.skipBits(5 + 2 + 2 + 2);
     reader.skipBits(12 + 12 + 10);
   }
-  let cmv29Levels = [];
   let cmv40Levels = [];
   if (reader.remainingBits() >= 8) {
-    cmv29Levels = skipCmBlocks(reader);
+    skipCmBlocks(reader); // CM v2.9 levels
   }
   if (reader.remainingBits() >= 56) {
     cmv40Levels = skipCmBlocks(reader);
@@ -628,12 +627,16 @@ export function parseDolbyVisionConfigBox(configBytes) {
   };
 }
 
-
 /** Finds the first dvcC/dvvC configuration box payload in an MP4 header buffer. */
 export function findDolbyVisionConfigInMp4(value) {
   const bytes = value instanceof Uint8Array ? value : new Uint8Array(value || []);
   for (let index = 0; index + 12 <= bytes.length; index += 1) {
-    const tag = String.fromCharCode(bytes[index], bytes[index + 1], bytes[index + 2], bytes[index + 3]);
+    const tag = String.fromCharCode(
+      bytes[index],
+      bytes[index + 1],
+      bytes[index + 2],
+      bytes[index + 3]
+    );
     if (tag !== "dvcC" && tag !== "dvvC") continue;
     const boxStart = index - 4;
     if (boxStart < 0) continue;
@@ -643,7 +646,10 @@ export function findDolbyVisionConfigInMp4(value) {
       (bytes[boxStart + 2] << 8) +
       bytes[boxStart + 3];
     const payloadStart = index + 4;
-    const payloadEnd = size >= 8 ? Math.min(bytes.length, boxStart + size) : Math.min(bytes.length, payloadStart + 5);
+    const payloadEnd =
+      size >= 8
+        ? Math.min(bytes.length, boxStart + size)
+        : Math.min(bytes.length, payloadStart + 5);
     return parseDolbyVisionConfigBox(bytes.subarray(payloadStart, payloadEnd));
   }
   return null;

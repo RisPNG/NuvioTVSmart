@@ -1,5 +1,3 @@
-/* eslint-disable no-unused-vars */
-
 export const PLUGIN_STATE_VERSION = 2;
 
 export const PLUGIN_REPOSITORY_TYPES = Object.freeze({
@@ -7,12 +5,6 @@ export const PLUGIN_REPOSITORY_TYPES = Object.freeze({
   EXTERNAL_DEX: "EXTERNAL_DEX",
   LEGACY: "LEGACY",
   UNKNOWN: "UNKNOWN"
-});
-
-export const PLUGIN_PLATFORM_IDS = Object.freeze({
-  WEB: "web",
-  TIZEN: "tizen",
-  WEBOS: "webos"
 });
 
 export const MAX_PLUGIN_REPOSITORIES = 256;
@@ -234,4 +226,20 @@ export function safePluginId(value, fallback = "plugin", maxLength = 128) {
     .replace(/^-+|-+$/g, "")
     .slice(0, Math.max(16, Number(maxLength) || 128));
   return normalized || fallback;
+}
+
+/**
+ * Android downloadJsScrapers: the user turned off every provider of a repository, so the ones a
+ * refresh adds start off too. Providers the manifest still lists decide; if it replaced them all,
+ * the previous ones do. VideoEasy starts off by itself and says nothing about the repository.
+ */
+export function isPluginRepositoryTurnedOff(previousScrapers = [], manifestScrapers = []) {
+  const listed = new Set(manifestScrapers.flatMap((entry) => [`${entry.id}`, `${entry.filename}`]));
+  const retained = previousScrapers.filter((entry) => listed.has(`${entry.manifestId}`) || listed.has(`${entry.filename}`));
+  const decisive = retained.length ? retained : previousScrapers;
+  return (
+    decisive.some(
+      (entry) => entry.manifestEnabled !== false && !isVideoEasyScraper(entry.manifestId || entry.id, entry.name, entry.filename)
+    ) && decisive.every((entry) => entry.enabled === false)
+  );
 }

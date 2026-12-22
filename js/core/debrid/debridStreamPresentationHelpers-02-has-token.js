@@ -1,9 +1,4 @@
 import { normalizeOpenSubtitlesSpanishCode } from "../player/subtitleLanguageAliases.js";
-import { DebridSettingsStore } from "../../data/local/debridSettingsStore.js";
-
-import { DebridProviders } from "./debridProviders.js";
-
-import { DebridStreamTemplateEngine } from "./debridStreamTemplateEngine.js";
 
 import { sizeBytesFromStreamText } from "./streamTextSizeParser.js";
 
@@ -214,11 +209,7 @@ export function languageSearchText(stream = {}) {
     stream.debridCacheStatus?.cachedName
   ]
     .filter(Boolean)
-    .map((text) =>
-      titles
-        .reduce((remaining, pattern) => remaining.replace(pattern, " "), stripITunesSourceTag(text))
-        .toLowerCase()
-    )
+    .map((text) => titles.reduce((remaining, pattern) => remaining.replace(pattern, " "), stripITunesSourceTag(text)).toLowerCase())
     .join(" ");
 }
 

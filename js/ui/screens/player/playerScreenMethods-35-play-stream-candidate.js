@@ -5,7 +5,6 @@ import { MediaServerRepository, canResolveMediaServerStream } from "../../../dat
 import { StreamLinkCacheStore } from "../../../data/local/streamLinkCacheStore.js";
 import { findSourceRefreshCandidate, hasLikelyExpiringPlaybackCredentials } from "../../../core/player/playbackUrlCredentials.js";
 import { isSourceFallbackActive, nextSourceFallbackCandidate, sourceFallbackKey } from "../../../core/player/sourceFallback.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./playerScreenContext.js";
 import { UsenetStartupDiagnostics } from "../../../core/usenet/usenetStartupDiagnostics.js";
 
@@ -515,6 +514,10 @@ export function createPlayerScreenMethods35() {
         ) {
           return;
         }
+        // A paused video shows no first frame, whatever the source does. PLAY starts the wait again.
+        if (this.paused && this.getPlaybackControlPaused()) {
+          return;
+        }
         if (this.sourceFallbackAttempts >= Number(settings.streamAutoPlayFallbackMaxSources || 0)) {
           return;
         }
@@ -523,6 +526,15 @@ export function createPlayerScreenMethods35() {
           console.warn(`Source showed no first frame in ${seconds}s, falling back`);
         }
       }, seconds * 1000);
+    },
+    /** PLAY during loading gives the source its full time again, on both startup timers. */
+    restartStartupWaitOnPlay() {
+      if (this.hasPresentedPlaybackFrame) {
+        return;
+      }
+      this.webOsNativeStartupLoadingExtended = false;
+      this.scheduleSourceStartupTimeout?.();
+      this.schedulePlaybackStallGuard?.();
     },
     /**
      * Android tryFallbackToNextSourceAfterError: when the auto-selected source fails before
@@ -661,25 +673,6 @@ export function createPlayerScreenMethods35() {
         this.showStartupError(String(message || "").trim() ? `${exhausted}\n${message}` : exhausted, errorOptions);
       })();
       return true;
-    },
-    async switchStream(direction) {
-      if (!this.streamCandidates.length) {
-        return;
-      }
-
-      this.currentStreamIndex += direction;
-      if (this.currentStreamIndex >= this.streamCandidates.length) {
-        this.currentStreamIndex = 0;
-      }
-      if (this.currentStreamIndex < 0) {
-        this.currentStreamIndex = this.streamCandidates.length - 1;
-      }
-
-      const selected = this.streamCandidates[this.currentStreamIndex];
-      if (!selected) {
-        return;
-      }
-      await this.playStreamCandidate(selected, { preservePlaybackState: true });
     },
     markPlaybackSourceFailed(url = this.activePlaybackUrl, streamCandidate = this.getCurrentStreamCandidate()) {
       const normalizedUrl = String(url || "").trim();

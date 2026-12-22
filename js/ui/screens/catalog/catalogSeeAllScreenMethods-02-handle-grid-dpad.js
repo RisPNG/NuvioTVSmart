@@ -1,6 +1,5 @@
 import { customPosterForItem, posterFallbackAttributes } from "../../../core/poster/customPoster.js";
 import { bindCardPointerEvents } from "../../components/cardPointerEvents.js";
-/* eslint-disable no-unused-vars */
 import * as internals from "./catalogSeeAllScreen.js";
 
 export function createCatalogSeeAllScreenMethods02() {

@@ -116,11 +116,12 @@ export function renderModernHomeLayout({
         initialNextSkip: Number(catalogResultData.nextSkip || 0),
         initialHasMore: Boolean(catalogResultData.hasMore),
         supportsSkip: rowData.supportsSkip !== false && catalogResultData.supportsSkip !== false,
-        skipStep: Number(rowData.skipStep || catalogResultData.skipStep || 100)
+        skipStep: Number(rowData.skipStep || catalogResultData.skipStep || 100),
+        extraArgs: rowData.extraArgs || {}
       });
     }
 
-    const maxItems = Math.max(1, Number(rowItemLimit || 15));
+    const maxItems = Math.max(1, Number(rowData.visibleItemCount || 0), Number(rowItemLimit || 15));
     const focusedItemLimit =
       focusedRowKey === rowKey && Number.isFinite(focusedItemIndex)
         ? Math.max(0, Number(focusedItemIndex)) + 1
@@ -264,35 +265,6 @@ export function renderModernHomeLayout({
     // Same page with the rows already mounted left out, for the in-place update.
     domMarkup: beforeCatalogs + domSectionsMarkup.join("") + afterCatalogs
   };
-}
-
-export function buildModernNavigationRows(container) {
-  const rows = [];
-  const continueTracks = Array.from(
-    container?.querySelectorAll(".home-row-continue .home-track") || []
-  );
-  continueTracks.forEach((continueTrack) => {
-    const continueNodes = Array.from(
-      continueTrack.querySelectorAll(".home-content-card.focusable")
-    );
-    if (continueNodes.length) {
-      rows.push(continueNodes);
-    }
-  });
-
-  const rowSections = Array.from(container?.querySelectorAll(".home-modern-row") || []);
-  rowSections.forEach((section) => {
-    const track = section.querySelector(".home-track");
-    if (!track) {
-      return;
-    }
-    const cards = Array.from(track.querySelectorAll(".home-content-card.focusable"));
-    if (cards.length) {
-      rows.push(cards);
-    }
-  });
-
-  return rows;
 }
 
 export function buildModernRowKey(rowData = {}) {

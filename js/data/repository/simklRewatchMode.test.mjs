@@ -19,7 +19,9 @@ const {
   shouldRecordSimklRewatchOnMark,
   shouldRecordSimklRewatchOnStop,
   simklCompletionThresholdPercent,
+  simklHistoryWrites,
   simklPlaybackHadSession,
+  simklRewatchOutcome,
   simklScrobbleQuery,
   mergeOptimisticRewatchRuns,
   accountCaughtUpWithOptimisticRun,
@@ -181,5 +183,50 @@ test("optimistic rewatch runs merge over the account and clear once caught up", 
       accountRun
     ),
     false
+  );
+});
+
+test("a rewatch counts only when Simkl added the episode", () => {
+  const answer = (episodes, rewatch_status) => ({
+    added: { episodes, statuses: [{ response: { rewatch_status } }] }
+  });
+  assert.equal(simklRewatchOutcome(answer(1, "active")), "recorded");
+  assert.equal(simklRewatchOutcome(answer(1, "completed")), "recorded");
+  // The 2-day gap: refused outright, or echoing the running session without adding anything.
+  assert.equal(simklRewatchOutcome(answer(0, "too_soon")), "too_soon");
+  assert.equal(simklRewatchOutcome(answer(0, "active")), "not_recorded");
+  assert.equal(simklRewatchOutcome(answer(1, "pro_required")), "not_recorded");
+  assert.equal(simklRewatchOutcome(null), "not_recorded");
+});
+
+test("several marks send only the episodes Simkl lacks, unless they continue a rewatch", () => {
+  const mark = (
+    episode,
+    wasWatched,
+    isRewatch = false,
+    rewatchId = null,
+    contentId = "tt1520211"
+  ) => ({
+    item: { contentId, season: 1, episode },
+    wasWatched,
+    isRewatch,
+    rewatchId
+  });
+  const sent = (marks) =>
+    simklHistoryWrites(marks).map(({ item, isRewatch }) => [item.episode, isRewatch]);
+
+  assert.deepEqual(sent([mark(1, true), mark(2, true, true), mark(3, false)]), [[3, false]]);
+  assert.deepEqual(sent([mark(1, true, true), mark(2, true, true)]), []);
+  const running = [mark(1, true, true, 7482), mark(2, true, true, 7482)];
+  assert.deepEqual(simklHistoryWrites(running), running);
+  assert.deepEqual(sent([mark(1, true, true, 7482), mark(2, false)]), [[2, false]]);
+  assert.deepEqual(sent([mark(1, true)]), [[1, false]], "a single mark is always sent");
+  assert.deepEqual(
+    sent([mark(1, true, true, 7482), mark(1, false, false, null, "tt2")]),
+    [
+      [1, true],
+      [1, false]
+    ],
+    "each show is decided on its own"
   );
 });

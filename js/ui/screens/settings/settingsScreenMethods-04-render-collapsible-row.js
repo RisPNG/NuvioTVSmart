@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import * as internals from "./settingsScreenContext.js";
 import { supportsEmailPasswordAuth } from "../../../core/server/serverConfiguration.js";
 import { ServerConfigurationStore } from "../../../data/local/serverConfigurationStore.js";

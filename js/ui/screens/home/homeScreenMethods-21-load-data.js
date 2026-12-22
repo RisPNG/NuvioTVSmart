@@ -1,4 +1,5 @@
 import * as internals from "./homeScreenContext.js";
+import { catalogRequiredExtraDefaults } from "../../../core/addons/homeCatalogs.js";
 import { startHomeContinueWatchingLoad } from "./homeContinueWatchingLoad.js";
 import { HomeCatalogSnapshotStore, buildHomeCatalogSnapshotKey } from "../../../data/local/homeCatalogSnapshotStore.js";
 
@@ -160,7 +161,8 @@ export function createHomeScreenMethods21() {
               catalogName: catalog.name,
               type: catalog.apiType,
               supportsSkip: catalogSupportsExtra(catalog, "skip"),
-              skipStep: catalogSkipStep(catalog)
+              skipStep: catalogSkipStep(catalog),
+              extraArgs: catalogRequiredExtraDefaults(catalog)
             });
           });
       });
@@ -210,6 +212,11 @@ export function createHomeScreenMethods21() {
       // and follow the saved Home order, so the first batch holds the rows the
       // user sees first.
       const homeCatalogDescriptors = selectHomeCatalogDescriptorsToLoad(uniqueCatalogDescriptors, HomeCatalogStore.get());
+      // An add-on whose manifest is still downloading can bring catalogs with the next refresh.
+      this.homeCatalogsExpected =
+        homeCatalogDescriptors.length > 0 ||
+        addonRepository.getInstalledAddonUrls().filter((url) => addonRepository.isAddonEnabled(url)).length >
+          addonRepository.getCachedInstalledAddons().length;
       const initialCatalogLoad = this.getInitialCatalogLoadCount();
       const initialDescriptors = homeCatalogDescriptors.slice(0, initialCatalogLoad);
       const deferredDescriptors = homeCatalogDescriptors.slice(initialCatalogLoad);
@@ -281,6 +288,7 @@ export function createHomeScreenMethods21() {
               type: catalog.type,
               skip: 0,
               skipStep: catalog.skipStep,
+              extraArgs: catalog.extraArgs,
               supportsSkip: catalog.supportsSkip !== false
             })
           );

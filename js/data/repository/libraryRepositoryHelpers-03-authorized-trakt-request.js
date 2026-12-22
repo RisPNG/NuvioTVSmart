@@ -1,26 +1,6 @@
-/* eslint-disable no-unused-vars */
-
-import { AuthManager } from "../../core/auth/authManager.js";
-
 import { toTraktImageUrl } from "../../core/trakt/traktImageUrl.js";
 
-import { SavedLibrarySyncService } from "../../core/profile/savedLibrarySyncService.js";
-
-import { ProfileManager } from "../../core/profile/profileManager.js";
-
-import { LocalStore } from "../../core/storage/localStore.js";
-
-import { savedLibraryRepository } from "./savedLibraryRepository.js";
-
-import { metaRepository } from "./metaRepository.js";
-
 import { requestJson, TraktAuthService } from "./traktAuthService.js";
-
-import { TraktLibrarySourceMode, TraktSettingsStore } from "../local/traktSettingsStore.js";
-
-import { SimklAuthService } from "./simklAuthService.js";
-
-import { SimklSyncService } from "./simklSyncService.js";
 
 import { traktErrorMessage } from "./libraryRepositoryHelpers-02-merge-item-into-map.js";
 import {
@@ -58,7 +38,8 @@ export function toPersonalList(raw = {}) {
     traktListId: traktListId == null ? null : String(traktListId),
     slug,
     sortBy: raw.sort_by || null,
-    sortHow: raw.sort_how || null
+    sortHow: raw.sort_how || null,
+    updatedAt: raw.updated_at || null
   };
 }
 
@@ -153,7 +134,15 @@ export async function mapWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
-export async function fetchTraktPersonalState() {
+// Android unchangedEntries: the stored items of a list Trakt has not touched since they were read.
+function unchangedListItems(list, previous) {
+  const stored = previous?.lists.find((entry) => entry.key === list.key);
+  const unchanged =
+    list.updatedAt && stored?.updatedAt === list.updatedAt && stored.sortBy === list.sortBy && stored.sortHow === list.sortHow;
+  return unchanged ? previous.listItems[list.key] || null : null;
+}
+
+export async function fetchTraktPersonalState(previous = null) {
   const { payload } = await authorizedTraktRequest("/users/me/lists", {
     errorMessage: "Could not load Trakt personal lists"
   });
@@ -161,7 +150,11 @@ export async function fetchTraktPersonalState() {
     .filter((list) => String(list?.type || "personal").toLowerCase() === "personal")
     .map(toPersonalList)
     .filter(Boolean);
-  const itemGroups = await mapWithConcurrency(lists, TRAKT_LIST_FETCH_CONCURRENCY, fetchTraktListItems);
+  const itemGroups = await mapWithConcurrency(
+    lists,
+    TRAKT_LIST_FETCH_CONCURRENCY,
+    (list) => unchangedListItems(list, previous) || fetchTraktListItems(list)
+  );
   return { lists, itemGroups };
 }
 

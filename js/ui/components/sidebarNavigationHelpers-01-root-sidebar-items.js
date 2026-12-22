@@ -1,16 +1,4 @@
-/* eslint-disable no-unused-vars */
-
-import { Router } from "../navigation/routerState.js";
-
-import { ProfileManager } from "../../core/profile/profileManager.js";
-
-import { AvatarRepository } from "../../data/remote/supabase/avatarRepository.js";
-
-import { MemberAccessRepository } from "../../data/remote/supabase/memberAccessRepository.js";
-
 import { I18n } from "../../i18n/index.js";
-
-import { getTvRuntimePerformanceProfile } from "../../platform/tvRuntimePerformance.js";
 
 import { BoundedCache } from "../../core/util/boundedCache.js";
 
@@ -127,6 +115,7 @@ export function syncSidebarStateClasses(container) {
   const legacySidebar = root.querySelector?.(".root-sidebar-legacy");
   const modernSidebar = root.querySelector?.(".modern-sidebar-shell");
   root.classList.toggle("has-modern-sidebar", Boolean(modernSidebar));
+  root.classList.toggle("has-hidden-pill", Boolean(modernSidebar && !root.querySelector(".modern-sidebar-pill")));
   root.classList.toggle("has-collapsible-sidebar", Boolean(legacySidebar?.getAttribute("data-collapsible") === "true"));
   root.classList.toggle(
     "has-expanded-sidebar",

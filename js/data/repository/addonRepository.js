@@ -241,19 +241,6 @@ class AddonRepository {
     return !readBooleanFlag(profile?.usesPrimaryAddons ?? profile?.uses_primary_addons);
   }
 
-  getKnownStorageProfileIds() {
-    const storedProfiles = LocalStore.get(PROFILES_KEY, null);
-    const ids = Array.isArray(storedProfiles)
-      ? storedProfiles
-          .map((profile) => String(profile?.id || profile?.profileIndex || "").trim())
-          .filter(Boolean)
-      : [];
-    if (!ids.includes("1")) {
-      ids.unshift("1");
-    }
-    return Array.from(new Set(ids));
-  }
-
   isProfileScopedEnvelope(value) {
     return Boolean(
       value &&
@@ -864,22 +851,6 @@ class AddonRepository {
     return true;
   }
 
-  async refreshAddon(url) {
-    const clean = this.normalizeCinemetaUrl(this.canonicalizeUrl(url));
-    if (!clean) {
-      return { status: "error", message: "Invalid addon URL" };
-    }
-
-    this.deleteManifestCacheEntry(clean);
-    this.manifestErrorCache.delete(clean);
-    this.invalidateInstalledAddonsCache();
-    const result = await this.fetchAddon(clean, { force: true });
-    if (result.status === "success") {
-      this.notifyAddonsChanged("refresh");
-    }
-    return result;
-  }
-
   async setAddonOrder(urls, options = {}) {
     if (options?.allowReadOnly !== true && !this.canEdit()) {
       return false;
@@ -1046,15 +1017,22 @@ class AddonRepository {
       value === true ||
       (typeof value === "string" && value.trim().toLowerCase() === "true") ||
       (typeof value === "number" && value !== 0);
-    const addExtra = (name, isRequired = false, options = null) => {
+    const addExtra = (name, isRequired = false, options = null, defaultValue = null) => {
       const normalizedName = String(name || "").trim();
       if (!normalizedName) {
         return;
       }
+      const normalizedDefault =
+        typeof defaultValue === "string" && defaultValue.trim() ? defaultValue : null;
       const existing = extras.find(
         (entry) => entry.name.toLowerCase() === normalizedName.toLowerCase()
       );
       if (existing) {
+        // The default of the required declaration wins, as in Android requiredExtraDefaults.
+        existing.defaultValue =
+          isManifestBoolean(isRequired) && !existing.isRequired
+            ? normalizedDefault || existing.defaultValue
+            : existing.defaultValue || normalizedDefault;
         existing.isRequired = existing.isRequired || isManifestBoolean(isRequired);
         if (!existing.options && Array.isArray(options)) {
           existing.options = options;
@@ -1066,13 +1044,14 @@ class AddonRepository {
         // to the UI; keep the same canonical representation here.
         name: normalizedName.toLowerCase(),
         isRequired: isManifestBoolean(isRequired),
-        options: Array.isArray(options) ? options : null
+        options: Array.isArray(options) ? options : null,
+        defaultValue: normalizedDefault
       });
     };
 
     (Array.isArray(catalog.extra) ? catalog.extra : []).forEach((entry) => {
       const name = typeof entry === "string" ? entry : entry?.name;
-      addExtra(name, entry?.isRequired, entry?.options);
+      addExtra(name, entry?.isRequired, entry?.options, entry?.default);
     });
 
     // Keep legacy extraSupported/extraRequired separate. Android checks those

@@ -349,6 +349,7 @@ export const PlayerController = {
   currentPlaybackHeaders: {},
   currentPlaybackMediaSourceType: null,
   currentClearKeys: null,
+  currentStreamAudioDelay: null,
   clearKeyAudioDisabled: false,
   preparedClearKeySet: null,
   clearKeySession: null,

@@ -53,24 +53,6 @@ export function writeLibraryPremiereCache(entries = [], profileIdValue = null) {
   LocalStore.set(LIBRARY_PREMIERE_CACHE_KEY, Object.fromEntries(trimmed));
 }
 
-export function clearLibraryPremiereCache(profileIdValue = null) {
-  const all = LocalStore.get(LIBRARY_PREMIERE_CACHE_KEY, {});
-  if (!all || typeof all !== "object") {
-    return;
-  }
-  const key = profileId(profileIdValue);
-  if (!Object.prototype.hasOwnProperty.call(all, key)) {
-    return;
-  }
-  const next = { ...all };
-  delete next[key];
-  if (Object.keys(next).length) {
-    LocalStore.set(LIBRARY_PREMIERE_CACHE_KEY, next);
-  } else {
-    LocalStore.remove(LIBRARY_PREMIERE_CACHE_KEY);
-  }
-}
-
 function releaseTimeMs(value) {
   const raw = String(value || "").trim();
   if (!raw) {
@@ -248,7 +230,11 @@ function normalizedName(value) {
     .trim();
 }
 
-export function hasLibraryPremiereCache({ now = Date.now(), showUnaired = true, profileId: profileIdValue = null } = {}) {
+export function hasLibraryPremiereCache({
+  now = Date.now(),
+  showUnaired = true,
+  profileId: profileIdValue = null
+} = {}) {
   return readLibraryPremiereCache(profileIdValue).some((entry) =>
     Boolean(premiereCardFromCache(entry, { now, showUnaired }))
   );
