@@ -28,6 +28,9 @@ jobs:
       - name: Install dependencies
         run: mise exec -- npm ci
 
+      - name: Install Vega dependencies
+        run: mise exec -- npm ci --prefix vega --ignore-scripts
+
       - name: Lint source
         run: mise exec -- npm run lint
 
