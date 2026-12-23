@@ -1,6 +1,7 @@
 import { observeProxyRedirects } from "./proxyRedirectObserver.js";
 import { BrowserPlaybackProxy, canUseBrowserService } from "../../platform/browserService.js";
 import { attachClearKeyMediaKeys, releaseClearKeyGuard } from "./clearKeyEme.js";
+import { isInlineHlsUrl, normalizeInlineHlsUrl, resolveInlineHlsSource } from "./inlineHlsPlaylist.js";
 import { normalizeClearKeys } from "../streams/clearKeys.js";
 import { describeSourceHost, isDirectMediaProbeResponse, resolveTizenDirectRedirect } from "../../platform/tizen/tizenRedirectResolver.js";
 import * as internals from "./playerController.js";
@@ -185,6 +186,7 @@ export function createPlayerControllerMethods18() {
         }
 
         let playbackUrl = requestedUrl;
+        const isInlineHls = isInlineHlsUrl(requestedUrl);
         let tizenProxyUnavailable = false;
         let tizenAvPlayFallbackForProxyUnavailable = false;
         const canUseTizenPlaybackProxy =
@@ -193,7 +195,7 @@ export function createPlayerControllerMethods18() {
           ? TizenPlaybackProxy
           : Platform.isWebOS()
             ? WebOsPlaybackProxy
-            : Platform.isBrowser() && canUseBrowserService() && !this.isLikelyDashMimeType(sourceType)
+            : Platform.isBrowser() && canUseBrowserService() && !isInlineHls && !this.isLikelyDashMimeType(sourceType)
               ? BrowserPlaybackProxy
               : null;
         const isTizenAvPlayVod =
@@ -256,7 +258,7 @@ export function createPlayerControllerMethods18() {
           this.currentPlaybackUrl = playbackUrl;
         } else if (playbackProxy) {
           if (playbackProxy === BrowserPlaybackProxy) this.cancelBrowserPlayback = new AbortController();
-          const proxyResult = await playbackProxy.resolve(requestedUrl, requestHeaders, {
+          const resolveOptions = {
             ...proxyOptions,
             ...(playbackProxy === BrowserPlaybackProxy
               ? {
@@ -266,7 +268,10 @@ export function createPlayerControllerMethods18() {
                 }
               : {}),
             forceProxy: forceTizenLocalProxy
-          });
+          };
+          const proxyResult = isInlineHls
+            ? await resolveInlineHlsSource(playbackProxy, requestedUrl, requestHeaders, resolveOptions)
+            : await playbackProxy.resolve(requestedUrl, requestHeaders, resolveOptions);
           if (!this.isPlaybackRequestActive(playToken, requestedUrl)) {
             return;
           }
@@ -277,6 +282,7 @@ export function createPlayerControllerMethods18() {
               resolveRedirects: false
             });
             const canFallbackToAvPlay =
+              !isInlineHls &&
               !forceEngine &&
               this.isLikelyHlsMimeType(sourceType) &&
               (preferredEngine === "hls.js" || preferredEngine === "native-hls") &&
@@ -290,10 +296,12 @@ export function createPlayerControllerMethods18() {
             } else {
               // Never start a raw browser request after EngineFS failed to
               // preserve headers that Android's HTTP data source would send.
-              tizenProxyUnavailable = TizenPlaybackProxy.requiresProxy(requestedUrl, requestHeaders, {
-                playbackEngine: preferredEngine,
-                resolveRedirects: false
-              });
+              tizenProxyUnavailable =
+                isInlineHls ||
+                TizenPlaybackProxy.requiresProxy(requestedUrl, requestHeaders, {
+                  playbackEngine: preferredEngine,
+                  resolveRedirects: false
+                });
             }
           }
           playbackUrl = String(proxyResult?.url || requestedUrl).trim() || requestedUrl;
@@ -340,6 +348,11 @@ export function createPlayerControllerMethods18() {
           } else if (Platform.isWebOS()) {
             this.stopWebOsPlaybackKeepAlive();
           }
+        }
+
+        if (isInlineHls && !routedThroughLocalProxy) {
+          playbackUrl = normalizeInlineHlsUrl(requestedUrl);
+          this.currentPlaybackUrl = playbackUrl;
         }
 
         // Direct AVPlay sources are often redirect endpoints. AVPlay plays them
