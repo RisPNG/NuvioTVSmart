@@ -1,6 +1,7 @@
 import * as internals from "./metaDetailsScreenContext.js";
 import { shouldContinueTrailerInBackgroundOnBack } from "../../../core/detail/trailerBackPolicy.js";
 import { withResolvedTrailerSource } from "../../../core/media/trailerApi.js";
+import { applyTrailerLetterboxZoom } from "../../../core/media/trailerLetterbox.js";
 import { attachTrailerVideoSource, detachTrailerVideoSource, resolveTrailerManifestKind } from "../../../core/media/trailerVideoSource.js";
 import { focusWithoutScroll } from "../../navigation/focusWithoutScroll.js";
 
@@ -113,6 +114,7 @@ export function createMetaDetailsScreenMethods19() {
       const shouldPause = Boolean(paused);
       if (Boolean(this.trailerBackgroundPaused) === shouldPause) return;
       this.trailerBackgroundPaused = shouldPause;
+      this.container?.querySelector(".series-detail-shell")?.classList.toggle("detail-trailer-paused", shouldPause);
       if (this.trailerSource.kind !== "video") {
         this.postTrailerProxyCommand(shouldPause ? "pause" : "play");
         return;
@@ -153,7 +155,7 @@ export function createMetaDetailsScreenMethods19() {
       const shell = this.container?.querySelector(".series-detail-shell");
       const layer = this.container?.querySelector(".detail-trailer-layer");
       if (shell) {
-        shell.classList.remove("detail-trailer-manual");
+        shell.classList.remove("detail-trailer-active", "detail-trailer-manual");
         shell.classList.add("detail-trailer-background");
       }
       layer?.querySelector?.(".detail-trailer-controls-overlay")?.remove?.();
@@ -175,6 +177,9 @@ export function createMetaDetailsScreenMethods19() {
           }
         }
       }
+      // The trailer may have been opened from a rail below the hero.
+      this.detailScrollHandler?.();
+      this.cropBackgroundTrailerLetterbox();
       const restore = this.trailerFocusRestore || {
         selector: '.series-detail-actions [data-action="playDefault"]'
       };
@@ -187,13 +192,24 @@ export function createMetaDetailsScreenMethods19() {
       }
       return true;
     },
+    /** Android autoCropLetterbox = isBackgroundTrailerPlaying: the full-screen trailer keeps its bars. */
+    cropBackgroundTrailerLetterbox() {
+      const { media, video } = this.trailerUiRefs || {};
+      if (this.trailerPlaybackMode !== "background" || !media) {
+        return;
+      }
+      void applyTrailerLetterboxZoom(media, this.trailerSource?.ytId, {
+        video,
+        isCurrent: () => this.trailerPlaybackMode === "background" && this.trailerUiRefs?.media === media
+      });
+    },
     syncTrailerDom() {
       const shell = this.container?.querySelector(".series-detail-shell");
       const layer = this.container?.querySelector(".detail-trailer-layer");
       if (!shell || !layer) {
         return;
       }
-      shell.classList.toggle("detail-trailer-active", Boolean(this.isTrailerPlaying));
+      shell.classList.toggle("detail-trailer-active", this.isTrailerPlaying && this.trailerPlaybackMode !== "background");
       shell.classList.toggle("detail-trailer-autoplay", this.isTrailerPlaying && this.trailerPlaybackMode === "autoplay");
       shell.classList.toggle("detail-trailer-manual", this.isTrailerPlaying && this.trailerPlaybackMode === "manual");
       shell.classList.toggle("detail-trailer-background", this.isTrailerPlaying && this.trailerPlaybackMode === "background");
@@ -223,7 +239,7 @@ export function createMetaDetailsScreenMethods19() {
               </div>
               <div class="detail-trailer-status" data-trailer-status aria-live="polite"></div>
             </div>
-            <div class="detail-trailer-controls-bottom">
+            <div class="detail-trailer-controls-bottom" dir="ltr">
               <div class="detail-trailer-progress">
                 <div class="detail-trailer-progress-track">
                   <div class="detail-trailer-progress-fill" data-trailer-progress-fill></div>
@@ -276,6 +292,7 @@ export function createMetaDetailsScreenMethods19() {
           this.startTrailerProgressTimer();
         }
         this.initYoutubeTrailerPlayer();
+        this.cropBackgroundTrailerLetterbox();
         return;
       }
       layer.innerHTML = `
@@ -285,6 +302,7 @@ export function createMetaDetailsScreenMethods19() {
           ${controlsMarkup}
         `;
       this.cacheTrailerRefs();
+      this.cropBackgroundTrailerLetterbox();
       const pendingSeek = Math.max(0, Number(this.trailerPendingSeekSeconds || 0));
       this.trailerPendingSeekSeconds = 0;
       this.trailerPendingRevealSeekSeconds = pendingSeek;

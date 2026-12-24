@@ -4,14 +4,14 @@ import * as internals from "./playerScreenContext.js";
 export function createPlayerScreenMethods18() {
   const {
     PlayerController,
-    cleanPlaybackDiagnosticValue,
     isExpiredStreamUrl,
     LOADING_LOGO_FILL_TARGET_LERP,
     LOADING_LOGO_FILL_IDLE_STEP,
     LOADING_LOGO_FILL_FRAME_MS,
     t,
     clamp,
-    escapeHtml
+    escapeHtml,
+    cleanPlaybackDiagnosticValue
   } = internals;
 
   return {
@@ -99,15 +99,16 @@ export function createPlayerScreenMethods18() {
         return compatibilityMessage;
       }
       const baseMessage = this.mediaErrorMessage(code, detail, streamCandidate);
-      const extra = cleanPlaybackDiagnosticValue(detail);
+      // Some translations already end with a period.
+      const sentence = baseMessage.replace(/\.$/, "");
+      const extra = cleanPlaybackDiagnosticValue(detail, Infinity);
       if (!extra || (code === 4 && this.isDebridPlaybackCandidate(streamCandidate))) {
-        return `${baseMessage}.`;
+        return `${sentence}.`;
       }
-      const normalizedExtra = extra.replace(/\s+/g, " ");
-      if (baseMessage.toLowerCase().includes(normalizedExtra.toLowerCase())) {
+      if (baseMessage.toLowerCase().includes(extra.toLowerCase())) {
         return baseMessage;
       }
-      return `${baseMessage}. ${normalizedExtra}`;
+      return `${sentence}. ${extra}`;
     },
     canPlayWithoutAudio() {
       if (!PlayerController.currentClearKeys) {

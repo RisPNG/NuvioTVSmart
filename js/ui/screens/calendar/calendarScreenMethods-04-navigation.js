@@ -1,6 +1,7 @@
+import { isLayoutMirrored } from "../../../i18n/layoutDirection.js";
 export function createCalendarScreenMethods04() {
   function isRtl() {
-    return Boolean(this.container?.querySelector?.(".calendar-rtl"));
+    return !isLayoutMirrored() && Boolean(this.container?.querySelector?.(".calendar-rtl"));
   }
 
   function closestHorizontalNode(source, candidates) {
@@ -116,8 +117,10 @@ export function createCalendarScreenMethods04() {
         this.setCalendarFocus(cells[index + step]);
         return true;
       }
-      if (code === 37) {
-        this.focusSidebarNode();
+      // The day panel follows the grid: on its right, or on its left in RTL, where the
+      // first column has nothing beside it. The sidebar is always on the left.
+      if (step < 0) {
+        if (!rtl) this.focusSidebarNode();
         return true;
       }
       const panelTargets = Array.from(this.container?.querySelectorAll(".calendar-day-panel .focusable") || []);
@@ -144,11 +147,13 @@ export function createCalendarScreenMethods04() {
     },
 
     handleCalendarDayPanelNavigation(code, focused) {
-      if (code === 37) {
+      const rtl = this.isCalendarRtl();
+      if (code === (rtl ? 39 : 37)) {
         this.focusSelectedCell();
         return true;
       }
-      if (code === 39) {
+      if (code === 37 || code === 39) {
+        if (rtl) this.focusSidebarNode();
         return true;
       }
       const controls = Array.from(this.container?.querySelectorAll(".calendar-day-panel .focusable") || []);

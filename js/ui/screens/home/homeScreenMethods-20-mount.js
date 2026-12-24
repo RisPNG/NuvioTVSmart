@@ -104,6 +104,18 @@ export function createHomeScreenMethods20() {
       let shouldRepaintPreservedHome = false;
       if (isHomeRouteReturn && this.hasLoadedOnce && Array.isArray(this.rows) && this.rows.length) {
         const renderedCatalogRowKeys = getRenderedHomeCatalogRowKeys(this.container);
+        // The restored focus restarts the poster flow before the deferred refresh reads the settings.
+        // The other preferences keep describing the preserved DOM until that refresh renders.
+        const prefs = LayoutPreferences.get();
+        this.layoutPrefs = {
+          ...this.layoutPrefs,
+          modernLandscapePostersEnabled: prefs.modernLandscapePostersEnabled,
+          focusedPosterBackdropExpandEnabled: prefs.focusedPosterBackdropExpandEnabled,
+          focusedPosterBackdropExpandDelaySeconds: prefs.focusedPosterBackdropExpandDelaySeconds,
+          focusedPosterBackdropTrailerEnabled: prefs.focusedPosterBackdropTrailerEnabled,
+          focusedPosterBackdropTrailerMuted: prefs.focusedPosterBackdropTrailerMuted,
+          focusedPosterBackdropTrailerPlaybackTarget: prefs.focusedPosterBackdropTrailerPlaybackTarget
+        };
         this.collections = CollectionsStore.get();
         this.rows = this.sortAndFilterRows(this.rows, this.collections);
         shouldRepaintPreservedHome = Boolean(
@@ -236,6 +248,8 @@ export function createHomeScreenMethods20() {
       // prevents catalog cards from becoming the accidental focus anchor.
       this.continueWatchingLoading = continueWatchingEnabled && !this.continueWatchingInitialResolved;
       this.heroCandidates = [];
+      this.heroOnlyRows = [];
+      this.heroOnlyLoading = false;
       this.heroItem = this.pickInitialHero();
       // Paint from local profile/member/avatar state first. Remote membership and
       // avatar refresh is already started by loadData after this first render.

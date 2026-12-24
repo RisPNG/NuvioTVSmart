@@ -82,6 +82,12 @@ export function createPlayerScreenMethods70() {
         return true;
       }
 
+      const partyNode = target.closest?.("[data-party-action]");
+      if (partyNode && this.partyPanelVisible) {
+        this.activatePartyPanelAction(partyNode);
+        return true;
+      }
+
       const sourcesNode = target.closest?.("[data-sources-zone]");
       if (sourcesNode && this.sourcesPanelVisible) {
         return this.activateSourcesFocus();
@@ -217,6 +223,30 @@ export function createPlayerScreenMethods70() {
         this.moreActionsVisible ||
         this.pauseOverlayVisible ||
         this.pauseOverlayTimer
+      );
+    },
+    /**
+     * Android rewinds with Left in every language. Only what opens over the
+     * picture is mirrored, so there Left and Right follow the page.
+     */
+    usesPhysicalArrows() {
+      const overlayButtonFocused = this.controlFocusZone === "skipIntro" || this.controlFocusZone === "nextEpisode";
+      return !(
+        this.isPostPlayVisible() ||
+        this.isStartupErrorVisible() ||
+        this.stillWatchingPromptVisible ||
+        this.sourcesPanelVisible ||
+        this.episodePanelVisible ||
+        this.episodeOptionsDialogVisible ||
+        this.chaptersPanelVisible ||
+        this.partyPanelVisible ||
+        this.subtitleDialogVisible ||
+        this.subtitleTimingDialogVisible ||
+        this.subtitleSyncPanelVisible ||
+        this.audioDialogVisible ||
+        this.speedDialogVisible ||
+        overlayButtonFocused ||
+        document.activeElement?.closest?.(".nuvio-dialog-panel")
       );
     },
     consumeBackRequest() {
