@@ -232,6 +232,7 @@ export function createPlayerControllerMethods18() {
               this.isLikelyHlsMimeType(sourceType) &&
               this.isLivePlaybackItemType(itemType || this.currentItemType)));
         let routedThroughLocalProxy = false;
+        let browserProxyHeaders = null;
         let directResolution = null;
         if (
           !forceTizenLocalProxy &&
@@ -303,6 +304,7 @@ export function createPlayerControllerMethods18() {
           playbackUrl = String(proxyResult?.url || requestedUrl).trim() || requestedUrl;
           if (proxyResult?.proxied && playbackProxy === BrowserPlaybackProxy) {
             this.currentPlaybackUrl = playbackUrl;
+            browserProxyHeaders = requestHeaders;
             requestHeaders = {};
           } else if (proxyResult?.proxied) {
             routedThroughLocalProxy = true;
@@ -344,9 +346,9 @@ export function createPlayerControllerMethods18() {
               link: expiringLink,
               url: playbackUrl,
               resolveUrl: async (nextUrl) => {
-                if (!routedThroughLocalProxy) return nextUrl;
-                const options = Platform.isTizen() ? { playbackEngine: "hls.js", forceProxy: true } : undefined;
-                return (await playbackProxy.resolve(nextUrl, requestHeaders, options)).url;
+                if (!routedThroughLocalProxy && !browserProxyHeaders) return nextUrl;
+                const options = Platform.isTizen() ? { playbackEngine: "hls.js", forceProxy: true } : proxyOptions;
+                return (await playbackProxy.resolve(nextUrl, browserProxyHeaders || requestHeaders, options)).url;
               },
               fetchPlaylist: async (playlistUrl) => {
                 const response = await fetch(playlistUrl, { headers: this.headersForHls(requestHeaders) });
