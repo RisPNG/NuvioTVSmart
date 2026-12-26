@@ -20,7 +20,8 @@ export function createSearchScreenMethods01() {
     t,
     getInputSelectionSnapshot,
     restoreInputSelection,
-    buildRowStateKey
+    buildRowStateKey,
+    getHomeTrackScrollLeft
   } = internals;
 
   return {
@@ -43,7 +44,7 @@ export function createSearchScreenMethods01() {
         const rowKey = String(rowNode.dataset.rowKey || "").trim();
         const track = rowNode.querySelector(".search-results-track");
         if (rowKey && track) {
-          rowScrollLeftByKey[rowKey] = Number(track.scrollLeft || 0);
+          rowScrollLeftByKey[rowKey] = getHomeTrackScrollLeft(track);
         }
       });
       const focused = this.container?.querySelector(".focusable.focused");
@@ -141,6 +142,7 @@ export function createSearchScreenMethods01() {
       });
     },
     async refreshWatchedTitleIds(items = null) {
+      const refreshToken = (this.watchedRefreshToken = (this.watchedRefreshToken || 0) + 1);
       const watchedItems = await watchedItemsRepository.getAll(5000).catch(() => []);
       const catalogItems = Array.isArray(items) ? items : (this.rows || []).flatMap((row) => (Array.isArray(row?.items) ? row.items : []));
       const projectedItems = await watchedTitleStateRepository
@@ -149,6 +151,10 @@ export function createSearchScreenMethods01() {
           limit: 5000
         })
         .catch(() => watchedItems);
+      // The first page may arrive before the history: the newest refresh knows more titles.
+      if (refreshToken !== this.watchedRefreshToken) {
+        return;
+      }
       const nextIds = buildWatchedTitleIdSet(projectedItems);
       const previousIds = this.watchedTitleIds;
       let changed = !previousIds || previousIds.size !== nextIds.size;
@@ -175,7 +181,7 @@ export function createSearchScreenMethods01() {
         const rowKey = String(rowNode.dataset.rowKey || "");
         const track = rowNode.querySelector(".search-results-track");
         if (rowKey && track) {
-          nextRowScroll[rowKey] = Number(track.scrollLeft || 0);
+          nextRowScroll[rowKey] = getHomeTrackScrollLeft(track);
         }
       });
       if (Object.keys(nextRowScroll).length) {
@@ -248,6 +254,9 @@ export function createSearchScreenMethods01() {
       if (this.mode === "search" && !shouldUseRestoredState) {
         this.pendingSearchToken = routeLoadToken;
       }
+      if (!shouldUseRestoredState) {
+        this.watchedTitleIds = new Set();
+      }
       // Android composes the search surface before catalog and watched-state IO
       // completes. Paint the Smart TV shell now so the native input and sidebar
       // remain usable while the row request runs in the background.
@@ -262,17 +271,29 @@ export function createSearchScreenMethods01() {
         this.sidebarProfile = profile;
       });
 
+      // Android watches the history next to the content load: a slow tracking service
+      // only delays the badges.
+      void watchedTitleIdsPromise.then(() => {
+        if (
+          !shouldUseRestoredState &&
+          this.watchedBadgesDirty &&
+          this.rows.length &&
+          routeLoadToken === this.loadToken &&
+          Router.getCurrent() === "search"
+        ) {
+          this.updateResultsView();
+        }
+      });
       void (async () => {
         try {
+          if (!shouldUseRestoredState) {
+            await this.reloadRows();
+            return;
+          }
           await watchedTitleIdsPromise;
-          if (routeLoadToken !== this.loadToken || Router.getCurrent() !== "search") {
-            return;
-          }
-          if (shouldUseRestoredState) {
+          if (routeLoadToken === this.loadToken && Router.getCurrent() === "search") {
             this.requestRender();
-            return;
           }
-          await this.reloadRows();
         } catch (err) {
           if (routeLoadToken !== this.loadToken || Router.getCurrent() !== "search") {
             return;

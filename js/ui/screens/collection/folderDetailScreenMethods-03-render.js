@@ -1,7 +1,9 @@
 import { renderClassicFocusBackdrop, syncClassicFocusGradient } from "../home/classicFocusGradient.js";
 import { posterFallbackAttributes, customPosterForItem } from "../../../core/poster/customPoster.js";
+import { cardSizedTmdbBackdropUrl } from "../../../core/tmdb/tmdbImageUrl.js";
 import { LayoutPreferences } from "../../../data/local/layoutPreferences.js";
 import { hasMountedHomeDom, updateHomeDom } from "../home/homeDomUpdate.js";
+import { HOME_MAX_ITEMS_PER_ROW_DEFAULT } from "../home/homeConstants.js";
 import { HOME_ROW_PARKED_CLASS } from "../home/homeRowWindow.js";
 import { formatContentTypeLabel } from "../home/homeUtils.js";
 import { renderLegacyCatalogRowsMarkup } from "../home/homeScreenHelpers-13-continue-watching-stream-params.js";
@@ -74,7 +76,7 @@ export function createFolderDetailScreenMethods03() {
       const landscape = Boolean(this.layoutPrefs?.modernLandscapePostersEnabled);
       const item = customPosterForItem(sourceItem, "collections", landscape ? "landscape" : "poster", this.gridPosterSettings);
       const landscapePoster = this.layoutPrefs?.alwaysShowLandscapeClearlogo ? "" : item.landscapePoster;
-      const artwork = landscape ? landscapePoster || item.background || item.poster : item.poster;
+      const artwork = landscape ? cardSizedTmdbBackdropUrl(landscapePoster || item.background || item.poster) : item.poster;
       const logo = landscape && !landscapePoster ? item.logo : "";
       return `
         <article class="seeall-card focusable" tabindex="0"
@@ -225,7 +227,8 @@ export function createFolderDetailScreenMethods03() {
             continueWatchingItems: [],
             continueWatchingLoading: false,
             continueWatchingLoadingCount: 0,
-            rowItemLimit: 50,
+            // Enough to stay clear of the pagination check below: a lower limit would add a second batch at once.
+            rowItemLimit: HOME_MAX_ITEMS_PER_ROW_DEFAULT,
             showHeroSection: Boolean(heroItem),
             showPosterLabels: false,
             showCatalogTypeSuffix: this.layoutPrefs?.catalogTypeSuffixEnabled !== false,

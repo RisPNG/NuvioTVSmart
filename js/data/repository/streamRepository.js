@@ -18,15 +18,7 @@ import { DebridStreamPresentation } from "../../core/debrid/directDebridStreamPr
 import { PluginStore, getEffectivePluginProfileId } from "../local/pluginStore.js";
 import { DebridSettingsStore } from "../local/debridSettingsStore.js";
 import { StreamSearchSessionCache } from "./streamSearchSessionCache.js";
-import { mapWithConcurrency } from "../../core/network/mapWithConcurrency.js";
-import {
-  CONSTRAINED_ADDON_STREAM_CONCURRENCY,
-  getConstrainedRequestConcurrency
-} from "./constrainedFanout.js";
-import {
-  UsenetSourcesStore,
-  usenetSourceIsReady
-} from "../local/usenetSourcesStore.js";
+import { UsenetSourcesStore, usenetSourceIsReady } from "../local/usenetSourcesStore.js";
 import {
   BuiltInUsenetService,
   builtInUsenetCanSearch
@@ -138,10 +130,6 @@ class StreamRepository {
     this.localPluginSearchPaused = false;
     this.pluginPauseWaiters = new Set();
     this.activePluginAttemptControllers = new Set();
-  }
-
-  getAddonRequestConcurrency() {
-    return getConstrainedRequestConcurrency(CONSTRAINED_ADDON_STREAM_CONCURRENCY);
   }
 
   setLocalPluginSearchPaused(paused) {
@@ -442,11 +430,8 @@ class StreamRepository {
       }
     };
     const addonResultsPromise = (async () => {
-      const concurrency = Math.trunc(Number(this.getAddonRequestConcurrency?.() || 0));
-      if (concurrency > 0) {
-        const results = await mapWithConcurrency(addonSourceAddons, concurrency, runAddonTask);
-        return results.filter(Boolean);
-      }
+      // Every add-on starts at once, like Android: a queue would let slow add-ons
+      // hold back a fast one and its source chip.
       const settled = await Promise.allSettled(
         addonSourceAddons.map((addon) => runAddonTask(addon))
       );
@@ -509,14 +494,23 @@ class StreamRepository {
     const usenetOrderIndex = (() => {
       const addonUrls = installedAddons.map((addon) => String(addon?.baseUrl || ""));
       const above = Array.isArray(usenetConfig.addonsAbove)
-        ? usenetConfig.addonsAbove.map((url) => String(url || "").trim().replace(/\/+$/, "").toLowerCase())
+        ? usenetConfig.addonsAbove.map((url) =>
+            String(url || "")
+              .trim()
+              .replace(/\/+$/, "")
+              .toLowerCase()
+          )
         : null;
-      const index = above == null
-        ? addonUrls.length
-        : addonUrls.reduce((found, url, addonIndex) => {
-            const key = String(url || "").trim().replace(/\/+$/, "").toLowerCase();
-            return above.includes(key) ? addonIndex : found;
-          }, -1) + 1;
+      const index =
+        above == null
+          ? addonUrls.length
+          : addonUrls.reduce((found, url, addonIndex) => {
+              const key = String(url || "")
+                .trim()
+                .replace(/\/+$/, "")
+                .toLowerCase();
+              return above.includes(key) ? addonIndex : found;
+            }, -1) + 1;
       return index * 2 + 1;
     })();
     const annotateUsenetGroups = (groups = []) =>
@@ -528,7 +522,11 @@ class StreamRepository {
           ...stream,
           addonOrderIndex: usenetOrderIndex,
           addonName: stream.addonName || group.addonName,
-          streamOrigin: { ...(stream.streamOrigin || {}), kind: "usenet", addonName: stream.addonName || group.addonName }
+          streamOrigin: {
+            ...(stream.streamOrigin || {}),
+            kind: "usenet",
+            addonName: stream.addonName || group.addonName
+          }
         }))
       }));
     const usenetTaskPromise = (async () => {
@@ -552,7 +550,11 @@ class StreamRepository {
         });
         const finalGroups = annotateUsenetGroups(result?.groups || lastGroups);
         finalGroups.forEach((group) => {
-          if (!emittedGroups.some((entry) => entry?.addonName === group.addonName && entry?.isBuiltInUsenet)) {
+          if (
+            !emittedGroups.some(
+              (entry) => entry?.addonName === group.addonName && entry?.isBuiltInUsenet
+            )
+          ) {
             if (acceptPluginChunks) notifyChunk(group);
           }
         });
@@ -669,7 +671,11 @@ class StreamRepository {
     // returns groups without calling notifyChunk. Current add-on and plugin
     // paths both notify at completion, so this normally preserves the exact
     // Android-like completion order above.
-    [...addonsWithStreams, ...pluginStreams, ...(Array.isArray(usenetGroups) ? usenetGroups : [])].forEach(recordEmittedGroup);
+    [
+      ...addonsWithStreams,
+      ...pluginStreams,
+      ...(Array.isArray(usenetGroups) ? usenetGroups : [])
+    ].forEach(recordEmittedGroup);
     return { status: "success", data: emittedGroups };
   }
 

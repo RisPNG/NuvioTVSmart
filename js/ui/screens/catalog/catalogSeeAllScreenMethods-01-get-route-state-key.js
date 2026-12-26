@@ -12,9 +12,7 @@ export function createCatalogSeeAllScreenMethods01() {
     mergeCatalogPage,
     focusWithoutAutoScroll,
     buildWatchedTitleIdSet,
-    isTitleItemWatched,
-    renderTitleStatusBadge,
-    renderTitleWatchedBadge,
+    updateRenderedTitleBadges,
     groupNodesByOffsetTop,
     setContainerScrollTop,
     scrollNodeIntoContainerView
@@ -74,6 +72,7 @@ export function createCatalogSeeAllScreenMethods01() {
       return true;
     },
     async refreshWatchedTitleIds(items = this.items) {
+      const refreshToken = (this.watchedRefreshToken = (this.watchedRefreshToken || 0) + 1);
       const watchedItems = await watchedItemsRepository.getAll(5000).catch(() => []);
       const projectedItems = await watchedTitleStateRepository
         .getTitleWatchedItems(Array.isArray(items) ? items : [], {
@@ -81,36 +80,14 @@ export function createCatalogSeeAllScreenMethods01() {
           limit: 5000
         })
         .catch(() => watchedItems);
+      // The first page may arrive before the history: the newest refresh knows more titles.
+      if (refreshToken !== this.watchedRefreshToken) {
+        return;
+      }
       this.watchedTitleIds = buildWatchedTitleIdSet(projectedItems);
     },
     updateRenderedWatchedBadges() {
-      const cards = this.container?.querySelectorAll(".seeall-card.focusable") || [];
-      cards.forEach((card) => {
-        const itemIndex = Number(card.dataset?.itemIndex);
-        const item = Number.isInteger(itemIndex) ? this.items?.[itemIndex] : null;
-        const posterWrap = card.querySelector(".seeall-card-poster-wrap");
-        if (!item || !posterWrap) {
-          return;
-        }
-        const badge = posterWrap.querySelector(".title-watched-badge, .title-library-badge");
-        const markup =
-          typeof renderTitleStatusBadge === "function"
-            ? renderTitleStatusBadge(item, this.watchedTitleIds)
-            : isTitleItemWatched(item, this.watchedTitleIds)
-              ? renderTitleWatchedBadge()
-              : "";
-        if (!markup) {
-          badge?.remove();
-          return;
-        }
-        const wantedClass = markup.includes("title-library-badge") ? "title-library-badge" : "title-watched-badge";
-        if (!badge) {
-          posterWrap.insertAdjacentHTML("beforeend", markup);
-        } else if (!badge.classList.contains(wantedClass)) {
-          badge.remove();
-          posterWrap.insertAdjacentHTML("beforeend", markup);
-        }
-      });
+      updateRenderedTitleBadges(this.container, this.items, this.watchedTitleIds);
     },
     async mount(params = {}, navigationContext = {}) {
       this.container = document.getElementById("catalogSeeAll");
@@ -160,13 +137,16 @@ export function createCatalogSeeAllScreenMethods01() {
       this.loading = !this.items.length;
       this.render();
       void (async () => {
-        await watchedTitleIdsPromise;
-        if (routeLoadToken !== this.loadToken || Router.getCurrent() !== "catalogSeeAll") {
-          return;
-        }
         if (!this.items.length) {
+          // Android watches the history next to the content load: a slow tracking
+          // service only delays the badges.
+          this.watchedTitleIds = new Set();
           this.loading = false;
           await this.loadNextPage();
+          return;
+        }
+        await watchedTitleIdsPromise;
+        if (routeLoadToken !== this.loadToken || Router.getCurrent() !== "catalogSeeAll") {
           return;
         }
         // Watched badges are cosmetic. Do not replace a grid that the user has
@@ -223,7 +203,9 @@ export function createCatalogSeeAllScreenMethods01() {
         this.loading = false;
         this.hasMore = false;
         this.preserveViewportOnNextRender = false;
-        this.render();
+        if (!preserveViewport || !this.appendRenderedCards()) {
+          this.render();
+        }
         return;
       }
       const rawIncoming = Array.isArray(result?.data?.items) ? result.data.items : [];
@@ -244,7 +226,12 @@ export function createCatalogSeeAllScreenMethods01() {
           this.updateRenderedWatchedBadges();
         }
       });
-      this.render();
+      if (preserveViewport && this.appendRenderedCards()) {
+        // The user may already be waiting on the last row, where no focus or scroll event follows.
+        this.showMoreNearEnd();
+      } else {
+        this.render();
+      }
     },
     captureViewState() {
       const shell = this.container?.querySelector(".seeall-shell");
@@ -358,7 +345,7 @@ export function createCatalogSeeAllScreenMethods01() {
       if (shouldLoadMore) {
         this.loadNextPage({ preserveViewport: true });
       }
-      if (this.maybeExpandRenderedItems(target.dataset.itemIndex)) {
+      if (this.maybeExpandRenderedItems(target.dataset.itemIndex) && !this.appendRenderedCards()) {
         this.render();
       }
       return true;

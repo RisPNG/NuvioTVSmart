@@ -1,5 +1,6 @@
 import { contentTextDirection } from "../../../core/util/contentTextDirection.js";
 import { customPosterForItem, posterFallbackAttributes } from "../../../core/poster/customPoster.js";
+import { cardSizedTmdbBackdropUrl } from "../../../core/tmdb/tmdbImageUrl.js";
 import * as internals from "./discoverScreen.js";
 
 export function createDiscoverScreenMethods01() {
@@ -14,6 +15,7 @@ export function createDiscoverScreenMethods01() {
     isTitleItemWatched,
     renderTitleStatusBadge,
     renderTitleWatchedBadge,
+    updateRenderedTitleBadges,
     getSidebarProfileState,
     renderLoadingIndicator,
     catalogSkipStep,
@@ -75,6 +77,7 @@ export function createDiscoverScreenMethods01() {
       });
     },
     async refreshWatchedTitleIds(items = this.items) {
+      const refreshToken = (this.watchedRefreshToken = (this.watchedRefreshToken || 0) + 1);
       const watchedItems = await watchedItemsRepository.getAll(5000).catch(() => []);
       const projectedItems = await watchedTitleStateRepository
         .getTitleWatchedItems(Array.isArray(items) ? items : [], {
@@ -82,7 +85,14 @@ export function createDiscoverScreenMethods01() {
           limit: 5000
         })
         .catch(() => watchedItems);
+      // The first page may arrive before the history: the newest refresh knows more titles.
+      if (refreshToken !== this.watchedRefreshToken) {
+        return;
+      }
       this.watchedTitleIds = buildWatchedTitleIdSet(projectedItems);
+    },
+    updateRenderedWatchedBadges() {
+      updateRenderedTitleBadges(this.container, this.items, this.watchedTitleIds);
     },
     getRouteStateKey() {
       return "discover";
@@ -214,18 +224,23 @@ export function createDiscoverScreenMethods01() {
         this.sidebarProfile = profile;
       });
 
+      // Android watches the history next to the content load: a slow tracking service
+      // only delays the badges.
+      if (!hasRestoredRouteState) {
+        this.watchedTitleIds = new Set();
+      }
+      const watchedTitleIdsPromise = this.refreshWatchedTitleIds();
       void (async () => {
         try {
-          await this.refreshWatchedTitleIds();
-          if (routeLoadToken !== this.loadToken || Router.getCurrent() !== "discover") {
+          if (!hasRestoredRouteState) {
+            await this.loadCatalogsAndContent();
             return;
           }
-          if (hasRestoredRouteState) {
+          await watchedTitleIdsPromise;
+          if (routeLoadToken === this.loadToken && Router.getCurrent() === "discover") {
             this.suppressInitialLoadingRenders = false;
             this.requestRender();
-            return;
           }
-          await this.loadCatalogsAndContent();
         } catch (err) {
           if (routeLoadToken !== this.loadToken || Router.getCurrent() !== "discover") {
             return;
@@ -318,7 +333,7 @@ export function createDiscoverScreenMethods01() {
         ? `${selectedCatalog.addonName || "Addon"} • ${formatAddonTypeLabel(selectedCatalog.type)}`
         : "Choose a catalog to start browsing";
     },
-    renderDiscoverCards(selectedCatalog = null) {
+    renderDiscoverCards(selectedCatalog = null, startIndex = 0) {
       // Android's Landscape Poster Mode applies to Discover too, not only Home.
       const forceLandscape = Boolean(this.layoutPrefs?.modernLandscapePostersEnabled);
       // Tizen fast path: paged catalogs accumulate hundreds of items across
@@ -335,6 +350,7 @@ export function createDiscoverScreenMethods01() {
           : allItems;
       return renderItems.length
         ? renderItems
+            .slice(startIndex)
             .map((item) => {
               const isLandscape =
                 forceLandscape ||
@@ -346,7 +362,7 @@ export function createDiscoverScreenMethods01() {
                 item: customPosterForItem(item, "search", isLandscape ? "landscape" : "poster")
               };
             })
-            .map(({ item, isLandscape }, index) => {
+            .map(({ item, isLandscape }, offset) => {
               // Android uses the backdrop family when Landscape Poster Mode
               // forces a portrait item wide, and the addon's own poster when
               // only that item declares itself landscape.
@@ -367,12 +383,12 @@ export function createDiscoverScreenMethods01() {
                             data-addon-id="${escapeHtml(selectedCatalog?.addonId || item.addonId || "")}"
                             data-addon-name="${escapeHtml(selectedCatalog?.addonName || item.addonName || "")}"
                             data-catalog-type="${escapeHtml(selectedCatalog?.type || item.catalogType || "")}"
-                            data-focus-key="${escapeHtml(`item:${item.id || index}`)}"
-                            data-item-index="${index}">
+                            data-focus-key="${escapeHtml(`item:${item.id || startIndex + offset}`)}"
+                            data-item-index="${startIndex + offset}">
                      <div class="seeall-card-poster-wrap">
                        ${
                          cardImage
-                           ? `<img class="seeall-card-poster-image" ${posterFallbackAttributes(item, isLandscape && forceLandscape)} data-src="${escapeHtml(cardImage)}" alt="" loading="lazy" decoding="async" />`
+                           ? `<img class="seeall-card-poster-image" ${posterFallbackAttributes(item, isLandscape && forceLandscape)} data-src="${escapeHtml(isLandscape ? cardSizedTmdbBackdropUrl(cardImage) : cardImage)}" alt="" loading="lazy" decoding="async" />`
                            : `<div class="seeall-card-poster placeholder"></div>`
                        }
                        ${

@@ -124,3 +124,27 @@ export function renderTitleStatusBadge(item = {}, watchedTitleIds = null) {
   }
   return isItemInLibrary(item) ? renderTitleLibraryBadge() : "";
 }
+
+/** Redraws only the status badges of a rendered poster grid, keeping its cards and their focus. */
+export function updateRenderedTitleBadges(container, items, watchedTitleIds) {
+  container?.querySelectorAll(".seeall-card.focusable").forEach((card) => {
+    const item = items?.[Number(card.dataset.itemIndex)];
+    const posterWrap = card.querySelector(".seeall-card-poster-wrap");
+    if (!item || !posterWrap) {
+      return;
+    }
+    const badge = posterWrap.querySelector(".title-watched-badge, .title-library-badge");
+    const markup = renderTitleStatusBadge(item, watchedTitleIds);
+    if (!markup) {
+      badge?.remove();
+      return;
+    }
+    const wantedClass = markup.includes("title-library-badge")
+      ? "title-library-badge"
+      : "title-watched-badge";
+    if (!badge?.classList.contains(wantedClass)) {
+      badge?.remove();
+      posterWrap.insertAdjacentHTML("beforeend", markup);
+    }
+  });
+}

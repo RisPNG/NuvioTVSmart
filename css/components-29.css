@@ -251,6 +251,10 @@
   display: none;
 }
 
+.player-ass-subtitles .player-ass-canvas {
+  position: absolute;
+}
+
 .player-ass-subtitles .ASS-box {
   position: absolute;
   overflow: hidden;
@@ -679,4 +683,10 @@ html.vega-native-video #app,
 html.vega-native-video #player,
 html.vega-native-video #videoPlayer {
   background: transparent !important;
+}
+
+/* The full-screen player takes the focus when its controls hide, and the WebView rings it. */
+html.vega-native-video,
+html.vega-native-video * {
+  outline: none !important;
 }

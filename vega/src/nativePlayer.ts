@@ -49,6 +49,7 @@ class Session {
   adaptiveMeter: AdaptiveAudioMeter | null = null;
   adaptive: any = null;
   closed = false;
+  opening = false;
   wantsPlay = false;
   started = false;
   seekTo: number | null = null;
@@ -124,8 +125,8 @@ class Session {
           const time = this.resumeAt;
           this.resumeAt = null;
           if (time > 0 && Math.abs(this.video.currentTime - time) > 0.75) {
-            this.video.currentTime = time;
-          }
+            void this.seek(time).catch((error) => this.fail(error));
+          } else this.report("seeked", { time });
         }
         // Switching codecs makes Shaka reopen the media, which comes back paused.
         if (name === "canplay" && this.wantsPlay && this.started && this.video.paused) this.start();
@@ -137,7 +138,12 @@ class Session {
     this.video.addEventListener("seeked", () => this.report("seeked", { time: this.seekTo }));
     this.video.addEventListener("error", () => {
       // Opening a file falls back to the URL before the error is final.
-      if (this.started || !this.file) this.fail(this.video.error);
+      if (this.opening && !this.started) return;
+      if (this.file?.tooWide) {
+        this.fail({
+          message: "This device and TV cannot play video this wide. Choose a 1080p source."
+        });
+      } else this.fail(this.video.error);
     });
     this.timer = setInterval(() => this.report("timeupdate"), 250);
     const kind = adaptiveKind(this.url, this.mimeType);
@@ -254,6 +260,7 @@ class Session {
   async openFile(startAt: number) {
     const file = (this.file = new FileSource(this.video, this.url, this.headers));
     file.onError = (error) => this.fail(error);
+    this.opening = true;
     try {
       this.audio = await file.open(this.audio, startAt, this.zoom);
       if (this.sampling && !this.closed) file.measure(true, startAt);
@@ -268,6 +275,8 @@ class Session {
       const headers = Object.keys(this.headers).length ? this.headers : null;
       this.video.setSrcWithCustomHeaders(this.url, headers);
       this.video.load();
+    } finally {
+      this.opening = false;
     }
   }
 
@@ -305,7 +314,11 @@ class Session {
     this.resumeAt = null;
     this.seekTo = time;
     this.lastPosition = time;
-    if (!(this.video?.readyState > 0)) return;
+    // The page waits for "seeked": keep the position until the media can play.
+    if (!(this.video?.readyState > 0)) {
+      this.resumeAt = time;
+      return;
+    }
     if (this.file) await this.file.seek(time);
     else {
       this.video.currentTime = time;
@@ -323,8 +336,14 @@ class Session {
       }
       return;
     }
-    if (!this.file?.canPlayAudio(index)) return this.reportTracks();
+    if (!this.file?.canPlayAudio(index) || index === this.audio) return this.reportTracks();
     const time = this.video.currentTime;
+    this.seekTo = time;
+    if (await this.file.selectAudio(index, time)) {
+      this.audio = index;
+      return this.reportTracks();
+    }
+    if (this.closed) return;
     this.file.close();
     this.audio = index;
     await this.openFile(time);
@@ -346,6 +365,8 @@ class Session {
     try {
       await settled(this.adaptive?.destroy());
     } finally {
+      // The player must let go of its surface before it is released.
+      if (video.surfaceHandle) video.clearSurfaceHandle(video.surfaceHandle);
       await video.deinitialize();
     }
   }

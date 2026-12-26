@@ -123,6 +123,7 @@ test("applyAssSubtitleBody under Tizen AVPlay bridges AVPlay clock and pause sta
     const container = createFakeContainer();
     let avplaySeconds = 125.5;
     let avplayPlaying = true;
+    let avplayActive = true;
 
     const internals = {
       Environment: {
@@ -132,13 +133,15 @@ test("applyAssSubtitleBody under Tizen AVPlay bridges AVPlay clock and pause sta
       },
       PlayerController: {
         video,
-        isUsingAvPlay: () => true,
+        isUsingAvPlay: () => avplayActive,
         get isPlaying() {
           return avplayPlaying;
         },
-        getCurrentTimeSeconds: () => avplaySeconds
+        // Same fallback as the real controller once AVPlay is closed.
+        getCurrentTimeSeconds: () => (avplayActive ? avplaySeconds : video.currentTime)
       },
       createAssRenderer,
+      isJassubSupported: () => false,
       convertAssBodyToVtt: () => "",
       parseVttCueLayout: () => ({}),
       isTx3gSubtitleTrack: () => false,
@@ -184,6 +187,12 @@ test("applyAssSubtitleBody under Tizen AVPlay bridges AVPlay clock and pause sta
     dispatched.length = 0;
     video.dispatchEvent({ type: "canplay" });
     assert.deepEqual(dispatched, ["canplay"]);
+
+    // Back stops AVPlay before the renderer is destroyed; reading the position
+    // in between must not recurse through the bridged clock (#2490).
+    avplayActive = false;
+    assert.equal(internals.PlayerController.getCurrentTimeSeconds(), 0);
+    assert.equal(video.currentTime, 0);
 
     // Destroying the renderer must remove the own-property bridge and canplay
     // hook so the element returns to its native state.
@@ -292,6 +301,7 @@ test("applyAssSubtitleBody keeps native clock and existing rAF rules outside Tiz
         isPlaying: item.isPlaying,
         getCurrentTimeSeconds: () => 12
       },
+      isJassubSupported: () => false,
       createAssRenderer(captured) {
         options = captured;
         return { init: async () => ({ ok: true }), setDelay() {}, destroy() {} };

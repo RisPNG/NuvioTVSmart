@@ -1,4 +1,10 @@
+import { LayoutPreferences } from "../../../data/local/layoutPreferences.js";
+import { renderWatchedBadgeGlyph } from "../../components/watchedTitleBadge.js";
+import { startEpisodeDescriptionScroll } from "./episodeDescriptionScroll.js";
 import * as internals from "./playerScreenContext.js";
+
+// Material Icons.Default.Visibility, as on Android.
+const CURRENT_EPISODE_GLYPH = `<svg class="player-episode-status-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z" fill="currentColor"/></svg>`;
 
 export function createPlayerScreenMethods67() {
   const {
@@ -33,6 +39,35 @@ export function createPlayerScreenMethods67() {
       const badgePlacement = resolvePlayerSourceBadgePlacement(badgeSettings);
       const episodeCode = episodeDisplayCode(selectedEpisode);
       const episodeTitle = String(selectedEpisode?.title || t("episodes_episode", {}, "Episode")).trim();
+
+      const renderRow = (stream, index) => {
+        const focused = this.episodePanelStreamFocus?.zone === "streams" && this.episodePanelStreamFocus.index === index;
+        const badges = renderPlayerSourceBadges(stream, badgeSettings);
+        const topBadges = badgePlacement === "TOP" ? badges : "";
+        const bottomBadges = badgePlacement === "BOTTOM" ? badges : "";
+        const addonLogoUrl = showAddonLogo ? getPlayerSourceLogoDisplayUrl(stream.addonLogo, () => this.scheduleSourceLogoRender()) : "";
+        const sourceLabel = stream.label || "Stream";
+        const sourceDescription = stream.description || stream.addonName || "";
+        const sourceAddonName = stream.addonName || t("nav_addons", {}, "Addon");
+        const sourceSide = showAddonLogo
+          ? `<div class="player-source-side">
+              ${addonLogoUrl ? `<img class="player-source-logo" src="${escapeAttribute(addonLogoUrl)}" alt="" decoding="async" loading="lazy" referrerpolicy="no-referrer" />` : ""}
+              <div class="player-source-addon" dir="${contentTextDirection(sourceAddonName)}">${escapeHtml(sourceAddonName)}</div>
+            </div>`
+          : "";
+        return `
+          <article class="player-source-card player-episode-stream-card${sourceSide ? "" : " no-side"} focusable${focused ? " focused" : ""}"
+                   data-episode-stream-index="${index}">
+            <div class="player-source-main">
+              ${topBadges}
+              <div class="player-source-title" dir="${contentTextDirection(sourceLabel)}">${escapeHtml(sourceLabel)}</div>
+              <div class="player-source-desc" dir="${contentTextDirection(sourceDescription)}">${escapeHtml(sourceDescription)}</div>
+              ${bottomBadges}
+            </div>
+            ${sourceSide}
+          </article>
+        `;
+      };
 
       return `
           <div class="player-episode-stream-actions">
@@ -85,38 +120,12 @@ export function createPlayerScreenMethods67() {
             ${
               !this.episodePanelStreamsLoading && !this.episodePanelStreamsError && !streams.length
                 ? `<div class="player-episode-stream-empty">${escapeHtml(t("episodes_panel_no_streams", {}, "No streams found"))}</div>`
-                : streams
-                    .map((stream, index) => {
-                      const focused = focus.zone === "streams" && focus.index === index;
-                      const badges = renderPlayerSourceBadges(stream, badgeSettings);
-                      const topBadges = badgePlacement === "TOP" ? badges : "";
-                      const bottomBadges = badgePlacement === "BOTTOM" ? badges : "";
-                      const addonLogoUrl = showAddonLogo
-                        ? getPlayerSourceLogoDisplayUrl(stream.addonLogo, () => this.scheduleSourceLogoRender())
-                        : "";
-                      const sourceLabel = stream.label || "Stream";
-                      const sourceDescription = stream.description || stream.addonName || "";
-                      const sourceAddonName = stream.addonName || t("nav_addons", {}, "Addon");
-                      const sourceSide = showAddonLogo
-                        ? `<div class="player-source-side">
-                            ${addonLogoUrl ? `<img class="player-source-logo" src="${escapeAttribute(addonLogoUrl)}" alt="" decoding="async" loading="lazy" referrerpolicy="no-referrer" />` : ""}
-                            <div class="player-source-addon" dir="${contentTextDirection(sourceAddonName)}">${escapeHtml(sourceAddonName)}</div>
-                          </div>`
-                        : "";
-                      return `
-                        <article class="player-source-card player-episode-stream-card${sourceSide ? "" : " no-side"} focusable${focused ? " focused" : ""}"
-                                 data-episode-stream-index="${index}">
-                          <div class="player-source-main">
-                            ${topBadges}
-                            <div class="player-source-title" dir="${contentTextDirection(sourceLabel)}">${escapeHtml(sourceLabel)}</div>
-                            <div class="player-source-desc" dir="${contentTextDirection(sourceDescription)}">${escapeHtml(sourceDescription)}</div>
-                            ${bottomBadges}
-                          </div>
-                          ${sourceSide}
-                        </article>
-                      `;
-                    })
-                    .join("")
+                : this.episodeStreamRows.markup({
+                    items: streams,
+                    renderRow,
+                    focusIndex: focus.zone === "streams" ? focus.index : -1,
+                    key: this.episodePanelStreamFilter
+                  })
             }
           </div>
         `;
@@ -130,10 +139,12 @@ export function createPlayerScreenMethods67() {
       if (!panelHost) {
         return;
       }
+      this.stopEpisodeDescriptionScroll?.();
+      this.stopEpisodeDescriptionScroll = null;
       const existingPanel = panelHost.querySelector("#episodeSidePanel");
       const shouldAnimateEntry = !existingPanel || existingPanel.classList.contains("is-exiting");
-      existingPanel?.remove();
       if (!this.episodePanelVisible) {
+        existingPanel?.remove();
         return;
       }
       const panel = document.createElement("div");
@@ -165,31 +176,34 @@ export function createPlayerScreenMethods67() {
             </div>`
         : "";
       const entries = this.getEpisodePanelEntries();
-      const cards = entries
-        .map(({ episode, index }) => {
-          const selected = index === this.episodePanelIndex;
-          const focused = focusedZone === "episodes" && selected;
-          const selectedClass = `${selected ? " selected" : ""}${focused ? " focused" : ""}`;
-          const current = this.isEpisodePanelCurrentEpisode(episode);
-          const code = episodeDisplayCode(episode);
-          const thumbnail = episodeThumbnailUrl(episode);
-          const date = formatEpisodePanelDate(episode.released);
-          return `
+      const blurUnwatched = Boolean(LayoutPreferences.get().blurUnwatchedEpisodes);
+      const renderRow = (episode, position) => {
+        const { index } = entries[position];
+        const selected = index === this.episodePanelIndex;
+        const focused = this.episodePanelFocusZone === "episodes" && selected;
+        const selectedClass = `${selected ? " selected" : ""}${focused ? " focused" : ""}`;
+        const current = this.isEpisodePanelCurrentEpisode(episode);
+        const watched = this.isEpisodePanelWatched(episode);
+        const statusGlyph = current ? CURRENT_EPISODE_GLYPH : watched ? renderWatchedBadgeGlyph("player-episode-status-icon") : "";
+        const overview = String(episode.overview || "").trim();
+        const code = episodeDisplayCode(episode);
+        const thumbnail = episodeThumbnailUrl(episode);
+        const date = formatEpisodePanelDate(episode.released);
+        return `
             <div class="player-episode-item focusable${selectedClass}" tabindex="-1" data-episode-index="${index}">
-              <div class="player-episode-thumb-wrap">
+              <div class="player-episode-thumb-wrap${blurUnwatched && !watched ? " is-blurred" : ""}">
                 ${thumbnail ? `<img class="player-episode-thumb" src="${escapeAttribute(thumbnail)}" alt="" />` : `<div class="player-episode-thumb-fallback"></div>`}
                 ${code ? `<div class="player-episode-code">${escapeHtml(code)}</div>` : ""}
-                ${current ? `<div class="player-episode-current">&#10003;</div>` : ""}
+                ${statusGlyph ? `<div class="player-episode-status">${statusGlyph}</div>` : ""}
               </div>
               <div class="player-episode-copy">
                 <div class="player-episode-item-title" dir="${contentTextDirection(episode.title || t("episodes_episode", {}, "Episode"))}">${escapeHtml(episode.title || t("episodes_episode", {}, "Episode"))}</div>
                 ${date ? `<div class="player-episode-date">${escapeHtml(date)}</div>` : ""}
-                <div class="player-episode-item-subtitle" dir="${contentTextDirection(episode.overview || "")}">${escapeHtml(episode.overview || "")}</div>
+                ${overview ? `<div class="player-episode-item-subtitle" dir="${contentTextDirection(overview)}"><div>${escapeHtml(overview)}</div></div>` : ""}
               </div>
             </div>
           `;
-        })
-        .join("");
+      };
 
       const isStreamsView = this.episodePanelMode === "streams";
       const streamFocus = this.episodePanelStreamFocus || { zone: "actions", index: 0 };
@@ -204,10 +218,24 @@ export function createPlayerScreenMethods67() {
             isStreamsView
               ? this.renderEpisodeStreamsView()
               : `${seasonTabs}
-                 <div class="player-episode-list">${cards}</div>`
+                 <div class="player-episode-list">${this.episodeRows.markup({
+                   items: entries.map(({ episode }) => episode),
+                   renderRow,
+                   focusIndex: entries.findIndex(({ index }) => index === this.episodePanelIndex),
+                   key: this.episodePanelSeason
+                 })}</div>`
           }
         `;
+      existingPanel?.remove();
       panelHost.appendChild(panel);
+      if (isStreamsView) {
+        this.episodeStreamRows.attach(panel.querySelector(".player-episode-stream-list"));
+      } else {
+        this.episodeRows.attach(panel.querySelector(".player-episode-list"));
+      }
+      this.stopEpisodeDescriptionScroll = startEpisodeDescriptionScroll(
+        panel.querySelector(".player-episode-item.focused .player-episode-item-subtitle")
+      );
       if (shouldAnimateEntry) {
         panel.classList.add("is-entering");
         const finishEntry = () => {
@@ -223,9 +251,36 @@ export function createPlayerScreenMethods67() {
       }
       this.scrollEpisodePanelIntoView();
     },
+    /** Moves the highlight in the episode list without rebuilding the panel. */
+    syncEpisodePanelFocusDom() {
+      const panel = this.uiRefs?.root?.querySelector("#episodeSidePanel");
+      const selectors = {
+        close: "[data-episode-action='close']",
+        seasons: ".player-episode-season-tab.selected",
+        episodes: `[data-episode-index="${this.episodePanelIndex}"]`
+      };
+      const target = panel?.querySelector(selectors[this.episodePanelFocusZone]);
+      // The focused row is not mounted after a pointer scroll far from it.
+      if (!target) {
+        this.renderEpisodePanel();
+        return;
+      }
+      this.stopEpisodeDescriptionScroll?.();
+      panel.querySelectorAll(".focused").forEach((node) => node.classList.remove("focused"));
+      target.classList.add("focused");
+      if (this.episodePanelFocusZone === "episodes") {
+        panel.querySelectorAll(".player-episode-item.selected").forEach((node) => node.classList.remove("selected"));
+        target.classList.add("selected");
+      }
+      this.stopEpisodeDescriptionScroll = startEpisodeDescriptionScroll(
+        panel.querySelector(".player-episode-item.focused .player-episode-item-subtitle")
+      );
+      this.scrollEpisodePanelIntoView();
+    },
     hideEpisodePanel() {
       streamRepository.setLocalPluginSearchPaused(true);
       this.clearEpisodePanelLongPressTimer?.();
+      this.stopEpisodeDescriptionScroll?.();
       this.episodePanelPendingSelect = false;
       this.closeEpisodeOptionsDialog?.();
       this.episodePanelVisible = false;

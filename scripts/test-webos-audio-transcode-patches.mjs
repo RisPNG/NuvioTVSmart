@@ -321,6 +321,31 @@ test("single-Cluster units are read in order from a few large requests", async (
   assert.ok((await reader.read(0, 99)).equals(file.subarray(0, 100)));
 });
 
+test("read-ahead keeps four requests in flight while a block is in use", async () => {
+  const pending = [];
+  const reader = createReadAhead((start, end) => {
+    const size = end - start + 1;
+    return new Promise((resolve) => pending.push(() => resolve({ buffer: Buffer.alloc(size) })));
+  }, 1e9);
+  const read = reader.read(0, 99);
+  pending.shift()();
+  await read;
+  assert.equal(pending.length, 4);
+});
+
+test("read-ahead covers whole cue intervals above one block, not small ones", async () => {
+  const reader = createReadAhead(
+    async (start, end) => ({ buffer: Buffer.alloc(end - start + 1) }),
+    1e9
+  );
+  const small = { start: 0, end: 3e6 };
+  assert.equal(reader.covers(small), false);
+  assert.equal(reader.covers({ start: 0, end: 6e6 }), true);
+  assert.equal(reader.covers({ ...small, split: true }), true);
+  await reader.read(0, 6e6 - 1);
+  assert.equal(reader.covers(small), true);
+});
+
 function makeResponse() {
   const res = new EventEmitter();
   res.setHeader = () => {};
@@ -443,6 +468,30 @@ test("an AVPlay Range can receive the first unprepared DTS unit before release",
     assert.ok(f.s.seekHold && f.s.pinned.has(0));
     assert.equal(f.s.seekReaders, 0);
     assert.equal(retry.res.listenerCount("close"), 1);
+  } finally {
+    await f.stop();
+  }
+});
+
+test("a Range that catches up with the seek being prepared gets the converted unit", async () => {
+  const f = preparedDtsFixture();
+  try {
+    f.s.compact = true;
+    f.s.contexts.set(
+      1,
+      Promise.resolve({
+        clockReady: true,
+        last: 104 * 32,
+        slots: [{ e: { start: 0, declaredDataEnd: 2 } }]
+      })
+    );
+    const read = f.get("media.mkv", "bytes=4-11");
+    await turn();
+    f.supplyFrames();
+    await read.done;
+    assert.equal(f.s.error, null);
+    // Source bytes with the converted audio slot (5, 6) written over them.
+    assert.deepEqual(Buffer.concat(read.res.chunks), Buffer.from([1, 2, 3, 4, 5, 6, 3, 4]));
   } finally {
     await f.stop();
   }

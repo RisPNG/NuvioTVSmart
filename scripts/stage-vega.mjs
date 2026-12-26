@@ -19,6 +19,8 @@ for (const arch of ["armv7", "aarch64"]) {
 }
 await rm(assets, { recursive: true, force: true });
 await cp(dist, assets, { recursive: true, filter: (path) => !path.endsWith("/appinfo.json") });
+// libass is only used on Samsung TVs so far.
+await rm(new URL("assets/libs/jassub/", assets), { recursive: true });
 await cp(
   new URL("../services/webos/runtime/dts/COPYING.LGPLv2.1", import.meta.url),
   new URL("FFmpeg-COPYING.LGPLv2.1", assets)
@@ -68,6 +70,12 @@ await rm(fetchedFile);
 
 // CSS masks cannot load files from a file:// page, so inline the player icons.
 await stagePlayerIcons(assets);
+
+// The launcher icon named in manifest.toml.
+await cp(
+  new URL("../vega/shell-icons/app_icon.png", import.meta.url),
+  new URL("image/app_icon.png", assets)
+);
 
 // Nuvio Engine verifies HTTPS trackers against this list.
 await cp(new URL("../services/plugin-ca.pem", import.meta.url), new URL("trackers-ca.pem", assets));

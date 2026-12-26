@@ -61,6 +61,7 @@ export function createPlayerScreenMethods01() {
       this.playerMountStartedAt = Date.now();
       this.shuffleNextCache = null;
       this.shuffleRemoteWatched = new Set();
+      this.episodePanelWatchedKeys = new Set();
       this.playerRouteActive = true;
       this.webOsClockLocaleInfo = null;
       this.webOsClockSettingsSubscription?.cancel?.();

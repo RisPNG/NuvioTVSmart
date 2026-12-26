@@ -58,6 +58,7 @@ export function createPlayerScreenMethods68() {
               subtitleLookup.id,
               subtitleLookup.videoId || null,
               {
+                contentId: subtitleLookup.contentId,
                 season: subtitleLookup.season,
                 episode: subtitleLookup.episode,
                 title: subtitleLookup.title,
