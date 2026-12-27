@@ -30,6 +30,7 @@ for (const automaticFallback of [false, true]) {
       pendingWebOsAudioSelection: pending,
       clearStartupAudioPreferenceRetry() {},
       invalidateTrackDialogCaches() {},
+      ensureSupportedAudioTrackSelected() {},
       renderControlButtons() {},
       renderAudioDialog() {},
       scheduleLoadingCompletionCheck() {}
@@ -54,6 +55,7 @@ test("manual playback failure does not change settled startup preferences", () =
     startupAudioPreferenceApplied: false,
     pendingWebOsAudioSelection: pending,
     invalidateTrackDialogCaches() {},
+    ensureSupportedAudioTrackSelected() {},
     renderControlButtons() {},
     renderAudioDialog() {}
   };
@@ -447,4 +449,132 @@ test("only an automatic choice that replaces unheard audio returns to the start"
     PlayerController.video = original.video;
     PlayerController.webOsDtsAudioState = original.state;
   }
+});
+
+test("a failed conversion logs its reason and counters, not the stream address", async () => {
+  const { WebOsLunaService } = await import("../js/platform/webos/webosLunaService.js");
+  const original = {
+    available: WebOsLunaService.isAvailable,
+    version: Platform.getWebOsMajorVersion,
+    request: WebOsLunaService.request,
+    fetch: globalThis.fetch,
+    warn: console.warn
+  };
+  const lines = [];
+  Platform.getWebOsMajorVersion = () => 6;
+  WebOsLunaService.isAvailable = () => true;
+  WebOsLunaService.request = async (_service, { method }) => {
+    if (method === "ping") return { url: "http://127.0.0.1:1234" };
+    if (method === "audioTranscodeCreate") return { id: "c1", path: "/audio-transcode/c1" };
+    return { returnValue: true };
+  };
+  globalThis.Worker ||= class {};
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ g: 0, error: "buffer-budget", processed: 13 })
+  });
+  console.warn = (...args) => lines.push(args);
+  const { controller } = reloadFixture({ exactSeek: false });
+  try {
+    controller.nativeAudioTrackListToArray = () => [];
+    controller.currentPlaybackUrl = "http://example.test/secret-token.mkv";
+    controller.stopWebOsDtsAudioTranscode();
+    controller.setWebOsAudioTrackWithDtsConversion({ sourceTrackId: 3 }, 1, 1, "embedded", true);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const [, detail] = lines.find(([text]) => text === "webOS audio track conversion failed");
+    assert.equal(detail.reason, "buffer-budget");
+    assert.equal(detail.format, "dts");
+    assert.equal(detail.service.processed, 13);
+    assert.doesNotMatch(JSON.stringify(lines), /secret-token/);
+  } finally {
+    controller.stopWebOsDtsAudioTranscode();
+    WebOsLunaService.isAvailable = original.available;
+    Platform.getWebOsMajorVersion = original.version;
+    WebOsLunaService.request = original.request;
+    globalThis.fetch = original.fetch;
+    console.warn = original.warn;
+  }
+});
+
+// The conversion of a film at 158 s stops with an HTTP error from the encoder.
+async function failConversionAt({ seekTarget = null, currentTime = 158 }) {
+  const { WebOsLunaService } = await import("../js/platform/webos/webosLunaService.js");
+  const original = {
+    available: WebOsLunaService.isAvailable,
+    version: Platform.getWebOsMajorVersion,
+    request: WebOsLunaService.request,
+    fetch: globalThis.fetch,
+    Worker: globalThis.Worker,
+    warn: console.warn
+  };
+  const lines = [];
+  const { controller } = reloadFixture({ exactSeek: false });
+  // The fixture dispatches loadedmetadata on this element after every load.
+  const video = Object.assign(new EventTarget(), {
+    muted: false,
+    readyState: 4,
+    currentTime: 0,
+    currentSrc: "",
+    duration: 7200,
+    play: () => Promise.resolve(),
+    pause() {}
+  });
+  controller.applyNativeSource = () =>
+    queueMicrotask(() => video.dispatchEvent(new Event("loadedmetadata")));
+  Platform.getWebOsMajorVersion = () => 6;
+  WebOsLunaService.isAvailable = () => true;
+  WebOsLunaService.request = async (_service, { method }) => {
+    if (method === "ping") return { url: "http://127.0.0.1:1234" };
+    if (method === "audioTranscodeCreate") return { id: "c1", path: "/audio-transcode/c1" };
+    // Closing the converted stream makes the TV lose its position.
+    if (method === "audioTranscodeStop") video.currentTime = 0;
+    return { returnValue: true };
+  };
+  let worker = null;
+  globalThis.Worker = class {
+    constructor() {
+      worker = this;
+    }
+    postMessage() {}
+    terminate() {}
+  };
+  let error = null;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ g: 1, error }) });
+  console.warn = (...args) => lines.push(args);
+  try {
+    controller.nativeAudioTrackListToArray = () => [];
+    controller.currentPlaybackUrl = "http://example.test/film.mkv";
+    controller.stopWebOsDtsAudioTranscode();
+    controller.video = video;
+    controller.setWebOsAudioTrackWithDtsConversion({ sourceTrackId: 3 }, 1, 1, "embedded", true);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const state = controller.webOsDtsAudioState;
+    video.currentTime = currentTime;
+    controller.getWebOsExactSeekTargetSeconds = () => seekTarget;
+    error = "Bitmap subtitle source returned HTTP 403";
+    worker.onmessage({ data: { error: "Error: io-500" } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const [, detail] = lines.find(([text]) => text === "webOS audio track conversion failed");
+    return { reason: detail.reason, position: state.reloadPresentation.position };
+  } finally {
+    controller.stopWebOsDtsAudioTranscode();
+    WebOsLunaService.isAvailable = original.available;
+    Platform.getWebOsMajorVersion = original.version;
+    WebOsLunaService.request = original.request;
+    globalThis.fetch = original.fetch;
+    globalThis.Worker = original.Worker;
+    console.warn = original.warn;
+  }
+}
+
+test("a failed conversion returns to the film position and logs the service error", async () => {
+  assert.deepEqual(await failConversionAt({}), {
+    reason: "Error: io-500: Bitmap subtitle source returned HTTP 403",
+    position: 158
+  });
+});
+
+test("a conversion that fails during an exact seek returns to the seek target", async () => {
+  const { position } = await failConversionAt({ seekTarget: 158, currentTime: 2 });
+  assert.equal(position, 158);
 });

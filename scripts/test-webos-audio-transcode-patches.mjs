@@ -71,7 +71,8 @@ test("audio conversion playback generations reuse one keep-alive connection", as
     "./audioTranscodeUnits": {
       createUnits: () => ({ at: async () => unit }),
       createReadAhead,
-      planPrepare: () => null
+      planPrepare: () => null,
+      withRetry: (ctx, request) => request()
     },
     "./audioTranscodePatches": {
       compact: (ctx, out) => ({ prepared: true, length: out.length, bytes: out.length }),
@@ -321,7 +322,7 @@ test("single-Cluster units are read in order from a few large requests", async (
   assert.ok((await reader.read(0, 99)).equals(file.subarray(0, 100)));
 });
 
-test("read-ahead keeps four requests in flight while a block is in use", async () => {
+test("read-ahead keeps every socket busy while finished blocks wait their turn", async () => {
   const pending = [];
   const reader = createReadAhead((start, end) => {
     const size = end - start + 1;
@@ -330,7 +331,8 @@ test("read-ahead keeps four requests in flight while a block is in use", async (
   const read = reader.read(0, 99);
   pending.shift()();
   await read;
-  assert.equal(pending.length, 4);
+  // Three more blocks are ready but not used yet: four requests still run.
+  assert.ok(pending.length - 3 >= 4, `${pending.length} requests ahead`);
 });
 
 test("read-ahead covers whole cue intervals above one block, not small ones", async () => {
@@ -364,14 +366,19 @@ function makeResponse() {
   return res;
 }
 
-function preparedDtsFixture({ ahead = 60, format = "dts" } = {}) {
+function preparedDtsFixture({
+  ahead = 60,
+  format = "dts",
+  requestRange = async () => ({ buffer: Buffer.from([1, 2, 3, 4]) })
+} = {}) {
   const file = new URL("../services/webos/src/audioTranscode.js", import.meta.url);
   const localRequire = createRequire(file);
   const module = { exports: {} };
   const sandbox = {
     module,
     Buffer,
-    setTimeout,
+    // Retry delays are not worth waiting for in a test.
+    setTimeout: (run, ms) => setTimeout(run, Math.min(ms, 250)),
     ahead,
     format,
     __dirname: ".",
@@ -382,7 +389,7 @@ function preparedDtsFixture({ ahead = 60, format = "dts" } = {}) {
             createRangeRequestContext() {
               return { cancelled: false, requests: new Set() };
             },
-            requestRange: async () => ({ buffer: Buffer.from([1, 2, 3, 4]) }),
+            requestRange,
             cancelRequestContext(ctx) {
               ctx.cancelled = true;
             }
@@ -443,6 +450,37 @@ function preparedDtsFixture({ ahead = 60, format = "dts" } = {}) {
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
+test("a temporary source error is retried, a permanent one is not", async () => {
+  const failWith = (statusCode, times) => {
+    let calls = 0;
+    const requestRange = async () => {
+      if (calls++ < times)
+        throw Object.assign(new Error("HTTP " + statusCode), { details: { statusCode } });
+      return { buffer: Buffer.from([1, 2, 3, 4]) };
+    };
+    return { requestRange, calls: () => calls };
+  };
+  const read = async (source) => {
+    const f = preparedDtsFixture({ requestRange: source.requestRange });
+    try {
+      const { res, done } = f.get("media.mkv", "bytes=4-7");
+      await done;
+      return { body: Buffer.concat(res.chunks), error: f.s.error };
+    } finally {
+      await f.stop();
+    }
+  };
+  const busy = failWith(500, 2);
+  assert.deepEqual(await read(busy), { body: Buffer.from([1, 2, 3, 4]), error: null });
+  assert.equal(busy.calls(), 3);
+  const down = failWith(503, Infinity);
+  assert.equal((await read(down)).error, "HTTP 503");
+  assert.equal(down.calls(), 4, "a source that stays down still fails");
+  const gone = failWith(404, Infinity);
+  assert.equal((await read(gone)).error, "HTTP 404");
+  assert.equal(gone.calls(), 1);
+});
+
 test("an AVPlay Range can receive the first unprepared DTS unit before release", async () => {
   const f = preparedDtsFixture();
   const worker = f.get("input?g=1");
@@ -468,6 +506,24 @@ test("an AVPlay Range can receive the first unprepared DTS unit before release",
     assert.ok(f.s.seekHold && f.s.pinned.has(0));
     assert.equal(f.s.seekReaders, 0);
     assert.equal(retry.res.listenerCount("close"), 1);
+  } finally {
+    await f.stop();
+  }
+});
+
+test("a unit read early waits for room instead of failing the conversion", async () => {
+  const f = preparedDtsFixture();
+  try {
+    f.s.seekHold = false;
+    f.s.raw.length = 0;
+    f.s.wanted = 104;
+    f.s.nextInput = 2;
+    f.s.units.set(2, { start: 8, end: 12, timeMs: 64 });
+    f.s.contexts.get(1).bytes = 24 * 1024 * 1024;
+    const worker = f.get("input?g=1");
+    await turn();
+    assert.equal(f.s.error, null);
+    assert.equal(worker.res.status, undefined);
   } finally {
     await f.stop();
   }

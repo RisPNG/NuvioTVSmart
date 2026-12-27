@@ -39,6 +39,18 @@ const BEHIND = 15;
 const MAX_BYTES = 48 * 1024 * 1024;
 const MIN_AHEAD = 3;
 const MIN_BEHIND = 2;
+// Extra bytes per read while the video is waiting for data.
+const WAITING_READ_BYTES = 6 * 1024 * 1024;
+// Every request waits for the server first, so a long read is split into a few
+// at the same time.
+const PART_BYTES = 1.5 * 1024 * 1024;
+const MAX_CONNECTIONS = 4;
+const FIRST_READ_BYTES = 512 * 1024;
+const TAIL_BYTES = 4 * 1024 * 1024;
+
+class CancelledRead extends Error {}
+// How far the video may be read ahead of the audio.
+const MAX_LEAD = 5;
 // Vega misplaces frames with negative composition offsets, which streams with
 // reordered frames have. They are raised by this many seconds and the buffer
 // takes the same amount back.
@@ -47,7 +59,12 @@ const REORDER_MARGIN = 0.5;
 const SLICE_MS = 12;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function request(url: string, headers: Record<string, string>, range: string) {
+function request(
+  url: string,
+  headers: Record<string, string>,
+  range: string,
+  active?: Set<() => void>
+) {
   return new Promise<XMLHttpRequest>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("GET", url);
@@ -62,9 +79,15 @@ function request(url: string, headers: Record<string, string>, range: string) {
       xhr.abort();
       reject(new Error(`HTTP ${status}`));
     };
+    const cancel = () => {
+      xhr.abort();
+      reject(new CancelledRead("Read cancelled"));
+    };
     xhr.onload = () =>
       xhr.status === 206 ? resolve(xhr) : reject(new Error(`HTTP ${xhr.status}`));
     xhr.onerror = () => reject(new Error("Network request failed"));
+    xhr.onloadend = () => active?.delete(cancel);
+    active?.add(cancel);
     xhr.send();
   });
 }
@@ -141,6 +164,14 @@ class Pump {
     return buffered.length ? buffered.end(buffered.length - 1) - now : 0;
   }
 
+  holds(time: number) {
+    const { buffered } = this.buffer;
+    for (let i = 0; i < buffered.length; i += 1) {
+      if (buffered.start(i) <= time && buffered.end(i) > time + 1) return true;
+    }
+    return false;
+  }
+
   accepts(data: Uint8Array) {
     try {
       this.buffer.appendBuffer(data.buffer);
@@ -186,6 +217,12 @@ class Pump {
     // would download the same bytes twice.
     const lead = this.owner.pumps.find((pump) => pump.kind === "video");
     if (this.kind === "audio" && lead && !lead.ended && timestamp > lead.position + 1) return true;
+    // A new audio track starts again from the current position: let it catch up
+    // instead of sharing the connection with video that is not needed yet.
+    const sound = this.owner.pumps.find((pump) => pump.kind === "audio");
+    if (this.kind === "video" && sound && !sound.ended && timestamp > sound.position + MAX_LEAD) {
+      return true;
+    }
     const now = Math.max(this.owner.video.currentTime, time);
     if (timestamp > now + AHEAD) return true;
     return this.full && this.ahead(now) > MIN_AHEAD;
@@ -263,7 +300,12 @@ class Pump {
     };
     const sink = new EncodedPacketSink(this.track);
     const first = (await sink.getKeyPacket(time)) || (await sink.getFirstKeyPacket());
-    if (!first || generation !== this.generation) return;
+    if (generation !== this.generation) return;
+    if (!first) {
+      // Nothing to play in this track: the other one must not wait for it.
+      this.ended = true;
+      return this.owner.finish();
+    }
     let nextTime = first.timestamp;
     const convert = async (data: Uint8Array) => {
       const encoded = NuvioEngine.convertAudio("push", fromByteArray(data));
@@ -360,6 +402,12 @@ export class FileSource {
 
   media: any;
   closed = false;
+  // The player still looks ready until it is told to jump.
+  private jumping = false;
+  private reads = new Set<() => void>();
+  private first: Promise<XMLHttpRequest> | null = null;
+  private beginning: Uint8Array | null = null;
+  private connections = MAX_CONNECTIONS;
   tooWide = false;
   pumps: Pump[] = [];
   converted = new Set<any>();
@@ -371,25 +419,26 @@ export class FileSource {
     readonly headers: Record<string, string> = {}
   ) {}
 
-  async open(wantedAudio: number, startAt: number, zoom = 100) {
+  async open(wantedAudio: number, start: () => number, zoom = 100) {
     const { headers } = this;
-    this.input = new Input({
-      formats: [MATROSKA, WEBM, MP4, QTFF],
-      source: new CustomSource({
-        getSize: async () => {
-          const xhr = await request(this.url, headers, "bytes=0-0");
-          // Skip the add-on redirect on every later read.
-          this.url = xhr.responseURL || this.url;
-          const size = Number(xhr.getResponseHeader("content-range")?.split("/")[1]);
-          if (!size) throw new Error("Source size unavailable");
-          return size;
-        },
-        read: async (start, end) =>
-          new Uint8Array((await request(this.url, headers, `bytes=${start}-${end - 1}`)).response),
-        maxCacheSize: 16 * 1024 * 1024,
-        prefetchProfile: "network"
-      })
+    const source = new CustomSource({
+      getSize: async () => {
+        const xhr = await this.begin();
+        this.beginning = new Uint8Array(xhr.response);
+        // Skip the add-on redirect on every later read.
+        this.url = xhr.responseURL || this.url;
+        const size = Number(xhr.getResponseHeader("content-range")?.split("/")[1]);
+        if (!size) throw new Error("Source size unavailable");
+        return size;
+      },
+      read: (start, end) => this.load(start, end),
+      // Reading ahead can fail or be cancelled: the data is asked again when it is needed.
+      handleUnhandledError: () => {},
+      maxCacheSize: 16 * 1024 * 1024,
+      prefetchProfile: "network"
     });
+    this.planReads(source);
+    this.input = new Input({ formats: [MATROSKA, WEBM, MP4, QTFF], source });
     readOnlyVideoCues(await (this.input as any)._getDemuxer?.());
     const videoTrack = await this.input.getPrimaryVideoTrack();
     if (videoTrack?.codec === "hevc" && missingHevcDecoder()) {
@@ -443,9 +492,57 @@ export class FileSource {
       if (pump.kind === "video" && !pump.webm) pump.buffer.timestampOffset = -REORDER_MARGIN;
     }
     this.media.duration = duration;
+    const startAt = start();
     await Promise.all(this.pumps.map((pump) => pump.start(startAt)));
     if (startAt > 0) this.video.currentTime = startAt;
     return audioIndex;
+  }
+
+  // The size and the beginning, always the first thing needed. The session asks
+  // for them while the player is still being prepared.
+  begin() {
+    this.first ??= request(this.url, this.headers, `bytes=0-${FIRST_READ_BYTES - 1}`, this.reads);
+    // A failure is reported when the file is opened.
+    this.first.catch(() => {});
+    return this.first;
+  }
+
+  private async load(start: number, end: number): Promise<Uint8Array> {
+    if (this.beginning && end <= this.beginning.length) return this.beginning.slice(start, end);
+    const part = async (from: number, to: number) =>
+      new Uint8Array(
+        (await request(this.url, this.headers, `bytes=${from}-${to - 1}`, this.reads)).response
+      );
+    const count = Math.min(this.connections, Math.ceil((end - start) / PART_BYTES));
+    if (count <= 1) return part(start, end);
+    const size = Math.ceil((end - start) / count);
+    try {
+      const starts = Array.from({ length: count }, (_, index) => start + index * size);
+      const parts = await Promise.all(starts.map((from) => part(from, Math.min(end, from + size))));
+      const bytes = new Uint8Array(end - start);
+      parts.forEach((data, index) => bytes.set(data, index * size));
+      return bytes;
+    } catch (error) {
+      if (error instanceof CancelledRead) throw error;
+      // Some hosts refuse more than one connection.
+      this.connections = 1;
+      return part(start, end);
+    }
+  }
+
+  // Reading ahead normally grows step by step. A video that waits to start needs
+  // a known amount at once, and the index at the end of the file all of it.
+  private planReads(source: any) {
+    const orchestrator = source._orchestrator;
+    const profile = orchestrator?.options?.prefetchProfile;
+    if (typeof profile !== "function") return;
+    orchestrator.options.prefetchProfile = (start: number, end: number, workers: unknown[]) => {
+      const range = profile(start, end, workers);
+      const left = (orchestrator.fileSize ?? Infinity) - end;
+      if (left < TAIL_BYTES) return { start: range.start, end: end + left };
+      if (!this.media || (this.video.readyState >= 3 && !this.jumping)) return range;
+      return { start: range.start, end: end + WAITING_READ_BYTES };
+    };
   }
 
   private async prepare(track: any) {
@@ -479,7 +576,11 @@ export class FileSource {
       }
       pump.type = type;
     }
-    await this.seek(time);
+    // The video stays buffered: only the audio is read again. Setting the
+    // position drops the old audio that the platform has already queued.
+    if (this.sampling) this.measure(true, time);
+    await pump.start(time);
+    this.video.currentTime = time;
     return true;
   }
 
@@ -556,9 +657,21 @@ export class FileSource {
   }
 
   async seek(time: number) {
+    // Already here: a short jump needs no download.
+    if (this.pumps.every((pump) => pump.holds(time))) {
+      if (this.sampling) this.measure(true, time);
+      this.video.currentTime = time;
+      return;
+    }
+    this.jumping = true;
+    // Megabytes still on their way for the old position would delay the new one.
+    for (const pump of this.pumps) pump.generation++;
+    this.meterGeneration++;
+    for (const cancel of [...this.reads]) cancel();
     if (this.sampling) this.measure(true, time);
     await Promise.all(this.pumps.map((pump) => pump.start(time)));
     this.video.currentTime = time;
+    this.jumping = false;
   }
 
   finish() {
@@ -572,5 +685,6 @@ export class FileSource {
     for (const pump of this.pumps) pump.generation++;
     if (this.pumps.some((pump) => pump.convert)) NuvioEngine.convertAudio("close", "");
     this.input?.dispose();
+    for (const cancel of [...this.reads]) cancel();
   }
 }

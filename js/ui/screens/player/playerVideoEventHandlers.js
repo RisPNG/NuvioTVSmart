@@ -66,6 +66,7 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
       this.pendingWebOsAudioSelection = null;
       console.warn("webOS audio track selection failed", detail?.error || detail);
       this.invalidateTrackDialogCaches();
+      this.ensureSupportedAudioTrackSelected();
       this.renderControlButtons();
       this.renderAudioDialog();
       if (this.startupAudioGateActive && this.startupAudioPreferenceApplied) {
@@ -341,7 +342,7 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
       return;
     }
 
-    const midPlaybackErrorMessage = `${this.mediaErrorMessage(mediaErrorCode, playbackErrorDetail, currentSourceCandidate)}. Choose another source manually.`;
+    const midPlaybackErrorMessage = this.getStartupErrorMessage(mediaErrorCode, playbackErrorDetail, currentSourceCandidate);
     const midPlaybackErrorOptions = {
       mediaErrorCode,
       detail: playbackErrorDetail,
@@ -353,15 +354,8 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
     const presentMidPlaybackError = () => {
       this.markPlaybackSourceFailed(this.activePlaybackUrl);
 
-      this.clearPlaybackStallGuard();
-      this.releaseStartupAudioGate({ resume: false });
-      this.loadingVisible = false;
-      this.bufferingActive = false;
       this.paused = true;
       this.dismissPauseOverlay();
-      this.updateLoadingVisibility();
-      this.setControlsVisible(true, { focus: false });
-      this.sourcesError = this.formatPlaybackErrorForSources(midPlaybackErrorMessage, midPlaybackErrorOptions);
       if (this.currentEngineFsStream) {
         logEngineFsDebug("EngineFS playback failed; keeping torrent alive until player exit or source change", {
           reason: "playback-error",
@@ -369,10 +363,9 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
           fileIdx: this.currentEngineFsStream.fileIdx
         });
       }
-      // Keep source switching user-initiated after an in-playback failure. Opening
-      // the panel here steals focus from the player (notably on webOS) and differs
-      // from Android TV, where fatal playback errors do not open Sources.
-      this.renderSourcesPanel();
+      // The native session is gone, so PLAY cannot resume it. Android shows its
+      // error screen for any fatal error, before or after the first frame.
+      this.showStartupError(midPlaybackErrorMessage, midPlaybackErrorOptions);
 
       console.warn("Playback failed", {
         mediaErrorCode

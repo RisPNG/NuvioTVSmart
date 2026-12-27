@@ -86,7 +86,7 @@ var MAX_TEXT_SUBTITLE_WINDOW_BYTES = 512 * 1024;
 var MAX_TEXT_ASS_BODY_BYTES = 512 * 1024;
 var MAX_TEXT_CODEC_PRIVATE_BYTES = 256 * 1024;
 var DEFAULT_TEXT_CUE_DURATION_MS = 5000;
-var MAX_TEXT_CUE_DURATION_MS = 30000;
+var MAX_UNTIMED_TEXT_CUE_DURATION_MS = 30000;
 var MAX_CONCURRENT_CLUSTER_REQUESTS = 3;
 var MAX_CONCURRENT_CUED_BLOCK_REQUESTS = 6;
 var MAX_TEXT_SUBTITLE_TIMELINE_CUES = 12000;
@@ -883,14 +883,12 @@ function parseBlock(
   var absoluteTicks = clusterTicks + relativeTicks;
   if (absoluteTicks < 0) return null;
   var timestampNs = absoluteTicks * timecodeScaleNs;
-  var durationTicks = Number(blockDurationTicks || 0);
   return {
     timestampMs: timestampNs / 1000000,
     timestampNs: timestampNs,
+    // Null when the file has no duration; 0 is a line that is never visible.
     durationMs:
-      Number.isFinite(durationTicks) && durationTicks > 0
-        ? (durationTicks * timecodeScaleNs) / 1000000
-        : 0,
+      blockDurationTicks == null ? null : (blockDurationTicks * timecodeScaleNs) / 1000000,
     payload: payload,
     blockOrder: Number(blockOrder || 0)
   };
@@ -912,12 +910,12 @@ function parseCluster(data, track, timecodeScaleNs) {
   var frames = [];
   children.forEach(function (child, childIndex) {
     var block = null;
-    var blockDurationTicks = 0;
+    var blockDurationTicks = null;
     if (child.id === ID_SIMPLE_BLOCK) {
       block = child;
     } else if (child.id === ID_BLOCK_GROUP) {
       block = findChild(data, child, ID_BLOCK);
-      blockDurationTicks = readUnsigned(data, findChild(data, child, ID_BLOCK_DURATION)) || 0;
+      blockDurationTicks = readUnsigned(data, findChild(data, child, ID_BLOCK_DURATION));
     }
     if (!block) return;
     var frame = parseBlock(
@@ -976,17 +974,19 @@ function getTrackCues(metadata, trackNumber) {
   });
 }
 
+// Several lines can still be on screen when a window begins. The index usually
+// has their duration, so only those are downloaded, however long ago they
+// started. Without it, lines already read keep the end found in their block, and
+// the others are candidates only if they started in the last seconds.
 function selectTextSubtitleCues(metadata, trackNumber, startMs, endMs) {
-  var trackCues = getTrackCues(metadata, trackNumber);
-  var selected = trackCues.filter(function (cue) {
-    return cue.timeMs >= startMs && cue.timeMs <= endMs;
+  return getTrackCues(metadata, trackNumber).filter(function (cue) {
+    if (cue.timeMs >= startMs) return cue.timeMs <= endMs;
+    if (cue.readEndMs != null) return cue.readEndMs > startMs;
+    var durationMs = cue.durationTicks
+      ? (cue.durationTicks * metadata.timecodeScaleNs) / 1000000
+      : MAX_UNTIMED_TEXT_CUE_DURATION_MS;
+    return cue.timeMs + durationMs > startMs;
   });
-  var previous = null;
-  trackCues.forEach(function (cue) {
-    if (cue.timeMs < startMs && (!previous || cue.timeMs > previous.timeMs)) previous = cue;
-  });
-  if (previous && startMs - previous.timeMs <= 30000) selected.unshift(previous);
-  return selected;
 }
 
 function selectTimelineTextTrack(metadata, trackNumber, trackOrdinal) {
@@ -1368,12 +1368,12 @@ function findCuedBlockElement(data, track) {
 
 function parseCuedBlock(data, element, track, cue, timecodeScaleNs) {
   var block = null;
-  var blockDurationTicks = 0;
+  var blockDurationTicks = null;
   if (element.id === ID_SIMPLE_BLOCK) {
     block = element;
   } else if (element.id === ID_BLOCK_GROUP) {
     block = findChild(data, element, ID_BLOCK);
-    blockDurationTicks = readUnsigned(data, findChild(data, element, ID_BLOCK_DURATION)) || 0;
+    blockDurationTicks = readUnsigned(data, findChild(data, element, ID_BLOCK_DURATION));
   }
   if (!block) {
     throw invalidCuePosition("CueRelativePosition did not reference a subtitle block", {
@@ -1401,14 +1401,11 @@ function parseCuedBlock(data, element, track, cue, timecodeScaleNs) {
     throw bitmapSubtitleError("BLOCK_TOO_LARGE", "Bitmap subtitle block exceeded its safety limit");
   }
   var timestampNs = cue.timeTicks * timecodeScaleNs;
-  var durationTicks = blockDurationTicks || Number(cue.durationTicks || 0);
+  var durationTicks = blockDurationTicks == null ? cue.durationTicks || null : blockDurationTicks;
   return {
     timestampMs: cue.timeMs,
     timestampNs: timestampNs,
-    durationMs:
-      Number.isFinite(durationTicks) && durationTicks > 0
-        ? (durationTicks * timecodeScaleNs) / 1000000
-        : 0,
+    durationMs: durationTicks == null ? null : (durationTicks * timecodeScaleNs) / 1000000,
     payload: payload,
     blockOrder: cue.relativePosition,
     clusterPosition: cue.clusterPosition
@@ -1495,6 +1492,13 @@ async function loadCuedBlockFrame(mediaUrl, metadata, track, cue, requestContext
   return parseCuedBlock(blockData, element, track, cue, metadata.timecodeScaleNs);
 }
 
+function getReadEndMs(frame) {
+  return (
+    frame.timestampMs +
+    (frame.durationMs == null ? MAX_UNTIMED_TEXT_CUE_DURATION_MS : frame.durationMs)
+  );
+}
+
 async function loadCueFrames(mediaUrl, metadata, track, cues, requestContext) {
   var directCues = [];
   var fallbackPositions = [];
@@ -1538,8 +1542,11 @@ async function loadCueFrames(mediaUrl, metadata, track, cues, requestContext) {
     }
   );
   var frames = [];
-  directResults.forEach(function (result) {
-    if (result.frame) frames.push(result.frame);
+  directResults.forEach(function (result, index) {
+    if (result.frame) {
+      frames.push(result.frame);
+      directCues[index].readEndMs = getReadEndMs(result.frame);
+    }
     if (result.fallbackClusterPosition != null) {
       fallbackPositions.push(result.fallbackClusterPosition);
     }
@@ -1549,16 +1556,24 @@ async function loadCueFrames(mediaUrl, metadata, track, cues, requestContext) {
     frames = frames.filter(function (frame) {
       return !fallbackClusters.has(frame.clusterPosition);
     });
-    frames.push.apply(
-      frames,
-      await loadClusterFrames(
-        mediaUrl,
-        metadata,
-        track,
-        Array.from(fallbackClusters),
-        requestContext
-      )
+    var clusterFrames = await loadClusterFrames(
+      mediaUrl,
+      metadata,
+      track,
+      Array.from(fallbackClusters),
+      requestContext
     );
+    var clusterEnds = new Map();
+    clusterFrames.forEach(function (frame) {
+      var endMs = clusterEnds.get(frame.clusterPosition) || 0;
+      clusterEnds.set(frame.clusterPosition, Math.max(endMs, getReadEndMs(frame)));
+    });
+    cues.forEach(function (cue) {
+      if (clusterEnds.has(cue.clusterPosition)) {
+        cue.readEndMs = clusterEnds.get(cue.clusterPosition);
+      }
+    });
+    frames.push.apply(frames, clusterFrames);
   }
   frames.sort(compareFrames);
   return frames;
@@ -1810,27 +1825,23 @@ function getTextCueEndMs(frame, nextFrame) {
   // Matroska packet text has no timing fields. Prefer the enclosing block's
   // duration, then the next packet; keep the embedded-timestamp path only as
   // a compatibility fallback for legacy non-Matroska payloads.
-  var durationMs = Number(frame && frame.durationMs);
-  if (Number.isFinite(durationMs) && durationMs > 0) {
-    return startMs + Math.min(durationMs, MAX_TEXT_CUE_DURATION_MS);
-  }
+  if (frame.durationMs != null) return startMs + frame.durationMs;
   var nextStartMs = Number(nextFrame && nextFrame.timestampMs);
   if (Number.isFinite(nextStartMs) && nextStartMs > startMs) {
-    return Math.min(nextStartMs, startMs + MAX_TEXT_CUE_DURATION_MS);
+    return Math.min(nextStartMs, startMs + MAX_UNTIMED_TEXT_CUE_DURATION_MS);
   }
   var embeddedDurationMs = getEmbeddedAssCueDurationMs(frame);
   if (embeddedDurationMs > 0) {
-    return startMs + Math.min(embeddedDurationMs, MAX_TEXT_CUE_DURATION_MS);
+    return startMs + embeddedDurationMs;
   }
   return startMs + DEFAULT_TEXT_CUE_DURATION_MS;
 }
 
 function selectTextFramesInRange(frames, startMs, endMs) {
-  var contextStartMs = Math.max(0, startMs - 30000);
-  var candidates = uniqueFramesInRange(frames, contextStartMs, endMs);
+  var candidates = uniqueFramesInRange(frames, 0, endMs);
   return candidates.filter(function (frame, index) {
     var cueEndMs = getTextCueEndMs(frame, candidates[index + 1]);
-    return frame.timestampMs < endMs && cueEndMs > startMs;
+    return frame.timestampMs < endMs && cueEndMs > Math.max(startMs, frame.timestampMs);
   });
 }
 
@@ -1991,7 +2002,13 @@ function buildAssSubtitleBody(track, frames) {
     var line = buildAssDialogueLine(track, frame, frames[index + 1]);
     if (line) events.push(line);
   });
-  return normalizeAssHeader(track && track.codecPrivate) + events.join("\n") + "\n";
+  var header = normalizeAssHeader(track && track.codecPrivate);
+  // Players skip Dialogue lines outside [Events], and other sections can follow it.
+  var eventsHeading = /^\s*\[Events\]\s*$/im.exec(header);
+  var insertAt = eventsHeading.index + eventsHeading[0].length;
+  var nextSection = header.slice(insertAt).search(/^[ \t]*\[.*\]/m);
+  insertAt = nextSection < 0 ? header.length : insertAt + nextSection;
+  return header.slice(0, insertAt) + events.join("\n") + "\n" + header.slice(insertAt);
 }
 
 async function mapWithConcurrency(items, concurrency, iteratee) {

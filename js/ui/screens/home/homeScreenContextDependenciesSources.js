@@ -209,6 +209,7 @@ export {
   t,
   getDirectionFromKeyCode,
   renderHeroBackdropImage,
+  buildLegacyHomeSizingStyle,
   buildModernHomeSizingStyle,
   createCubicBezierEasing,
   MODERN_CAMERA_PAN_EASING,

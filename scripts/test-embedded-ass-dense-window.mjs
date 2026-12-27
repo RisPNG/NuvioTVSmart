@@ -27,27 +27,34 @@ function uint(id, value) {
 const join = (id, ...children) => element(id, Buffer.concat(children));
 
 // Each line is an ASS block followed by `gap` bytes of the video track.
-function buildMkv(lines, gap) {
+// `durations` says where they are stored: in the "block", the "index" or both.
+// `positions` tells whether the index has the exact position of each line.
+function buildMkv(lines, gap, durations = ["block"], positions = true) {
   const video = join("a3", Buffer.from([0x81, 0, 0, 0]), Buffer.alloc(gap));
   const timecode = uint("e7", 0);
   const parts = [timecode];
   let offset = timecode.length;
-  const cues = lines.map(({ timeMs, text }, index) => {
+  const cues = lines.map(({ timeMs, text, durationMs = 1000 }, index) => {
+    // Only read when the index has no exact position; 16 bits hold 32 seconds.
+    const blockTime = Buffer.alloc(2);
+    blockTime.writeInt16BE(timeMs <= 32767 ? timeMs : 0);
     const block = join(
       "a0",
       element(
         "a1",
         Buffer.concat([
-          Buffer.from([0x82, 0, 0, 0]),
+          Buffer.from([0x82]),
+          blockTime,
+          Buffer.from([0]),
           Buffer.from(`${index},0,Default,,0,0,0,,${text}`)
         ])
       ),
-      uint("9b", 1000)
+      ...(durations.includes("block") ? [uint("9b", durationMs)] : [])
     );
     parts.push(block, video);
     const relativePosition = offset;
     offset += block.length + video.length;
-    return { timeMs, relativePosition };
+    return { timeMs, relativePosition, durationMs };
   });
   const cluster = join("1f43b675", ...parts);
   const seekHead = (cuesPosition) =>
@@ -78,7 +85,13 @@ function buildMkv(lines, gap) {
         join(
           "bb",
           uint("b3", cue.timeMs),
-          join("b7", uint("f7", 2), uint("f1", clusterPosition), uint("f0", cue.relativePosition))
+          join(
+            "b7",
+            uint("f7", 2),
+            uint("f1", clusterPosition),
+            ...(positions ? [uint("f0", cue.relativePosition)] : []),
+            ...(durations.includes("index") ? [uint("b2", cue.durationMs)] : [])
+          )
         )
       )
     );
@@ -90,7 +103,7 @@ function buildMkv(lines, gap) {
   ]);
 }
 
-async function readWindow(file) {
+async function readWindows(file, starts) {
   const ranges = [];
   const server = http.createServer((request, response) => {
     const [, from, to] = /bytes=(\d+)-(\d+)/.exec(request.headers.range);
@@ -104,15 +117,26 @@ async function readWindow(file) {
   try {
     const url = `http://127.0.0.1:${server.address().port}/video.mkv`;
     await reader.prepareBitmapSubtitleSource({ url });
-    ranges.length = 0;
-    const result = await reader
-      .getEmbeddedTextSubtitleWindow({ url, trackOrdinal: 0, startSeconds: 0, endSeconds: 120 })
-      .catch((error) => error);
-    return { result, ranges };
+    const windows = [];
+    for (const startSeconds of starts) {
+      ranges.length = 0;
+      const result = await reader
+        .getEmbeddedTextSubtitleWindow({
+          url,
+          trackOrdinal: 0,
+          startSeconds,
+          endSeconds: startSeconds + 120
+        })
+        .catch((error) => error);
+      windows.push({ result, ranges: ranges.slice() });
+    }
+    return windows;
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 }
+
+const readWindow = async (file, startSeconds = 0) => (await readWindows(file, [startSeconds]))[0];
 
 const makeLines = (count, textLength) =>
   Array.from({ length: count }, (_, index) => ({
@@ -147,6 +171,78 @@ test("distant and probe-crossing ASS lines are still read completely", async () 
       lines.map((line) => line.text)
     );
   }
+});
+
+test("a part keeps every line that is still on screen when it begins", async () => {
+  const lines = [
+    { timeMs: 170000, durationMs: 9000, text: "line0-" },
+    { timeMs: 175000, durationMs: 10000, text: "line1-" },
+    { timeMs: 175000, durationMs: 10000, text: "line2-" },
+    { timeMs: 176000, durationMs: 9000, text: "line3-" },
+    { timeMs: 177000, durationMs: 1000, text: "line4-" },
+    { timeMs: 180000, durationMs: 1000, text: "line5-" }
+  ];
+  const visible = ["line1-", "line2-", "line3-", "line5-"];
+  for (const durations of [["block"], ["index"], ["block", "index"]]) {
+    // The gap makes every downloaded line cost one request.
+    const { result, ranges } = await readWindow(buildMkv(lines, 70 * 1024, durations), 180);
+    assert.deepEqual(drawnLines(result), visible, durations.join("+"));
+    const expected = durations.includes("index") ? visible.length : lines.length;
+    assert.equal(ranges.length, expected, `${durations.join("+")}: requests`);
+  }
+});
+
+test("a line longer than 30 seconds keeps its own end time in every part", async () => {
+  const lines = [
+    { timeMs: 10000, durationMs: 200000, text: "line0-" },
+    { timeMs: 20000, durationMs: 40000, text: "line1-" },
+    { timeMs: 181000, durationMs: 1000, text: "line2-" }
+  ];
+  const file = buildMkv(lines, 70 * 1024, ["block", "index"]);
+
+  const first = await readWindow(file, 0);
+  assert.match(first.result.assBody, /0:00:10\.00,0:03:30\.00,.*line0-/);
+  assert.match(first.result.assBody, /0:00:20\.00,0:01:00\.00,.*line1-/);
+
+  const later = await readWindow(file, 180);
+  assert.deepEqual(drawnLines(later.result), ["line0-", "line2-"]);
+  assert.match(later.result.assBody, /0:00:10\.00,0:03:30\.00,.*line0-/);
+  assert.equal(later.ranges.length, 2);
+});
+
+test("a long line already read is kept when only its block has the duration", async () => {
+  const lines = [
+    { timeMs: 10000, durationMs: 200000, text: "line0-" },
+    { timeMs: 20000, durationMs: 1000, text: "line1-" }
+  ];
+  for (const positions of [true, false]) {
+    const file = buildMkv(lines, 70 * 1024, ["block"], positions);
+    const [first, second, ended] = await readWindows(file, [0, 90, 270]);
+    assert.deepEqual(drawnLines(first.result), ["line0-", "line1-"]);
+    assert.deepEqual(drawnLines(second.result), ["line0-"], `positions: ${positions}`);
+    assert.match(second.result.assBody, /0:00:10\.00,0:03:30\.00,.*line0-/);
+    assert.doesNotMatch(ended.result.assBody, /Dialogue:/);
+    assert.equal(ended.ranges.length, 0);
+  }
+});
+
+test("a line with zero duration is never shown", async () => {
+  const lines = [
+    { timeMs: 20000, durationMs: 0, text: "line0-" },
+    { timeMs: 25000, durationMs: 5000, text: "line1-" },
+    { timeMs: 30000, durationMs: 0, text: "line2-" }
+  ];
+  for (const durations of [["block"], ["block", "index"]]) {
+    for (const positions of [true, false]) {
+      const { result } = await readWindow(buildMkv(lines, 10, durations, positions));
+      assert.deepEqual(drawnLines(result), ["line1-"]);
+      assert.equal(result.body.match(/line\d-/g).join(), "line1-");
+    }
+  }
+
+  // A line without any duration still gets an estimated end.
+  const untimed = await readWindow(buildMkv(lines, 10, []));
+  assert.deepEqual(drawnLines(untimed.result), ["line0-", "line1-", "line2-"]);
 });
 
 test("a part over the size limit reports its own error code", async () => {

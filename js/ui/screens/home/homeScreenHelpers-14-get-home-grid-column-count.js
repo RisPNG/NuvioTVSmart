@@ -28,6 +28,12 @@ export function getHomeGridColumnCount(track, cards = []) {
   const trackWidth = Number(track.clientWidth || trackRect?.width || 0);
   const firstCardRect = cards[0]?.getBoundingClientRect?.();
   const cardWidth = Number(firstCardRect?.width || cards[0]?.offsetWidth || 0);
+  // Without grid and flex gap every card carries the gap as a margin, the last one included.
+  const cardStyles = typeof getComputedStyle === "function" ? getComputedStyle(cards[0]) : null;
+  const cardMargin = parseCssPx(cardStyles?.marginRight, 0) || parseCssPx(cardStyles?.marginLeft, 0);
+  if (trackWidth > 0 && cardWidth > 0 && cardMargin > 0) {
+    return Math.max(1, Math.floor(trackWidth / (cardWidth + cardMargin) + 0.001));
+  }
   if (trackWidth > 0 && cardWidth > 0) {
     return Math.max(1, Math.floor((trackWidth + columnGap) / (cardWidth + columnGap) + 0.001));
   }

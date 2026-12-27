@@ -133,6 +133,7 @@ export function createMetaDetailsScreenMethods12() {
         title: this.meta?.name || this.params?.fallbackTitle || this.params?.itemId || "Untitled",
         poster: this.meta?.poster || null,
         background: this.meta?.background || this.meta?.landscapePoster || null,
+        logo: this.meta?.logo || null,
         description: this.meta?.description || "",
         releaseInfo: this.meta?.releaseInfo || "",
         imdbRating: this.meta?.imdbRating == null ? null : Number(this.meta.imdbRating),

@@ -1,9 +1,26 @@
 const media = require("./bitmapSubtitles").matroska;
 const LIMIT = 8 * 1024 * 1024;
 const BLOCK = 4 * 1024 * 1024;
-// The block being read counts too, so four requests are in flight: all the
-// sockets of a range context. Two gave 59 Mb/s on a TV playing 74 Mb/s (#2103).
-const READ_AHEAD_BLOCKS = 5;
+// More blocks than the four sockets of a range context: blocks are used in order
+// and only while the encoder takes data, so with five a TV averaged 3.2 requests
+// in flight and 73 Mb/s, less than a 4K film needs (#2103).
+const READ_AHEAD_BLOCKS = 8;
+// A server error or a dropped connection is often temporary: like ExoPlayer on
+// Android, try again three times before the conversion fails (#2103).
+const RETRY_CODES = ["RANGE_ABORTED", "RANGE_TIMEOUT", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"];
+const RETRY_DELAYS_MS = [500, 1000, 2000];
+async function withRetry(ctx, request) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request();
+    } catch (error) {
+      const status = Number(error.details && error.details.statusCode) || 0;
+      const temporary = status >= 500 || status === 429 || RETRY_CODES.indexOf(error.code) >= 0;
+      if (!temporary || attempt >= RETRY_DELAYS_MS.length || (ctx && ctx.cancelled)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
 // Cues locate seek points, not every Cluster. Discover bounded units only in
 // oversized cue intervals; ordinary intervals retain the existing path.
 function createUnits(cues, cuesOffset, fetchRange) {
@@ -128,4 +145,4 @@ function createReadAhead(fetchRange, limit) {
     read: (start, end) => copy(start, end, true)
   };
 }
-module.exports = { createUnits, planPrepare, createReadAhead };
+module.exports = { createUnits, planPrepare, createReadAhead, withRetry };

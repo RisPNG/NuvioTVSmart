@@ -33,7 +33,10 @@ const stubs = {
         this.levels = [{ timeMs: 500, rms: 0.25 }];
         this.calls = [];
       }
-      async open(audio, time, zoom = 100) {
+      begin() { this.begun = true; }
+      async open(audio, start, zoom = 100) {
+        await globalThis.__opening?.();
+        const time = start();
         this.calls.push(["open", audio, time, zoom]);
         this.cropped = zoom > 100 ? { codedWidth: 1112, codedHeight: 628 } : null;
         this.video.currentTime = time;
@@ -541,4 +544,52 @@ test("a decoder that fails before the first frame is reported at once", async (t
   session.video.emit("error");
   assert.equal(errors()[0], "decode");
   assert.match(errors()[1], /Choose a 1080p source/);
+});
+
+test("a position asked while the file opens is where it starts", async (t) => {
+  let ready;
+  globalThis.__opening = () => new Promise((resolve) => (ready = resolve));
+  t.after(() => delete globalThis.__opening);
+  const sent = [];
+  const player = new NativePlayer(
+    (_session, message) => sent.push(message),
+    () => {},
+    () => {}
+  );
+  t.after(() => player.close());
+  player.handle({ op: "open", session: 1, url: "https://example.test/movie.mkv", rate: 1 });
+  while (!ready) await new Promise((resolve) => setTimeout(resolve, 1));
+  player.handle({ op: "seek", session: 1, time: 109.3 });
+  ready();
+  await player.queue;
+  const { session } = player;
+  assert.deepEqual(session.file.calls, [["open", -1, 109.3, 100]]);
+  session.video.emit("canplay");
+  // No second jump, and the page gets its answer.
+  assert.equal(session.file.calls.length, 1);
+  assert.deepEqual(
+    sent.filter(({ event }) => event === "seeked").map(({ time }) => time),
+    [109.3]
+  );
+  player.handle({ op: "seek", session: 1, time: 300 });
+  await player.queue;
+  assert.deepEqual(session.file.calls.at(-1), ["seek", 300]);
+});
+
+test("a file starts to download while the player is prepared, a playlist does not", async (t) => {
+  const player = new NativePlayer(
+    () => {},
+    () => {},
+    () => {}
+  );
+  t.after(() => player.close());
+  player.handle({ op: "open", session: 1, url: "https://example.test/movie.mkv", rate: 1 });
+  await player.queue;
+  const { file } = player.session;
+  assert.equal(file.begun, true);
+  assert.equal(file.calls.length, 1);
+  player.handle({ op: "audio", session: 1, index: 1 });
+  file.refusesAudio = true;
+  await player.queue;
+  assert.notEqual(player.session.file, file);
 });

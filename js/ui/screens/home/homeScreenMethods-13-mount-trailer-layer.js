@@ -536,7 +536,7 @@ export function createHomeScreenMethods13() {
         // Classic and responsive portrait posters expand to a 16:9 backdrop at the frame's height.
         return Math.round((Number(node?.querySelector?.(".home-poster-frame")?.offsetHeight || 0) * 16) / 9);
       }
-      if (!node?.classList?.contains("is-landscape")) {
+      if (!node?.classList?.contains("is-landscape") && !node?.classList?.contains("is-shape-landscape")) {
         const shell = this.container?.querySelector(".home-screen-shell");
         const metrics = shell ? this.getCachedModernPortraitPosterMetrics(shell) : null;
         if (Number(metrics?.expandedWidth) > 0) {

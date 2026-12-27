@@ -218,13 +218,18 @@ export function createPlayerScreenMethods59() {
         });
       });
 
+      // webOS leaves out the tracks it cannot decode, so an unsupported track shares
+      // its place with a native one only when the TV lists more than the decodable ones.
+      const decodableCount = this.embeddedAudioTracks.filter((track) => Number(track?.nativeTrackIndex) >= 0).length;
+      const nativeListsUnsupported = audioTracks.length > decodableCount;
+
       this.embeddedAudioTracks.forEach((track, index) => {
         const embeddedTrackIndex = Number(track?.embeddedTrackIndex);
         const normalizedEmbeddedIndex = Number.isFinite(embeddedTrackIndex) && embeddedTrackIndex >= 0 ? embeddedTrackIndex : index;
         const nativeTrackIndex = Number(track?.nativeTrackIndex);
         const representedByNativeIndex =
           Number.isFinite(nativeTrackIndex) && nativeTrackIndex >= 0 && nativeTrackIndex < audioTracks.length;
-        const representedByOrder = index < audioTracks.length;
+        const representedByOrder = nativeListsUnsupported && index < audioTracks.length;
 
         if (representedEmbeddedIndexes.has(normalizedEmbeddedIndex) || representedByNativeIndex || representedByOrder) {
           return;
