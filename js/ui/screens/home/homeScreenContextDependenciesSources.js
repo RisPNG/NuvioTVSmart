@@ -68,7 +68,7 @@ export { WatchProgressSource } from "../../../data/local/traktSettingsStore.js";
 
 export { watchProgressCompletedThreshold } from "../../../domain/model/watchProgress.js";
 
-export { getTvHeroTransitionMode, getTvRuntimePerformanceProfile } from "../../../platform/tvRuntimePerformance.js";
+export { getTvRuntimePerformanceProfile } from "../../../platform/tvRuntimePerformance.js";
 
 export { isFastHorizontalNavigationEnabled } from "../../../platform/sharedKeys.js";
 
@@ -218,7 +218,6 @@ export {
   getHomeCatalogRowKeys,
   getRenderedHomeCatalogRowKeys,
   sameStringArray,
-  uniqueById,
   renderHomeLoadingState,
   resolveImdbRating,
   extractYear
@@ -368,7 +367,7 @@ export {
   buildLazyImageAttributes
 } from "./homeScreenHelpers-14-get-home-grid-column-count.js";
 
-export { createPosterCardMarkup } from "./homeScreenHelpers-15-create-poster-card-markup.js";
+export { buildExpandedPosterBrandMarkup, createPosterCardMarkup } from "./homeScreenHelpers-15-create-poster-card-markup.js";
 
 export { PlayerSettingsStore } from "../../../data/local/playerSettingsStore.js";
 

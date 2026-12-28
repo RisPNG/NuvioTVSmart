@@ -264,8 +264,9 @@ export function createHomeScreenMethods30() {
       this.homeDomPreserved = false;
       this.rows = [];
       this.heroCandidates = [];
+      this.heroItemOrder = [];
+      this.heroEnrichments = null;
       this.heroOnlyRows = [];
-      this.heroOnlyLoading = false;
       this.heroItem = null;
       this.continueWatchingItems = [];
       this.sidebarProfile = null;
