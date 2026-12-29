@@ -57,6 +57,7 @@ export function createCatalogSeeAllScreenMethods03() {
       this.posterOptionsController?.destroy?.({ restoreFocus: false });
       this.posterOptionsController = null;
       this.posterOptionsFocusKey = "";
+      this.navModel = null;
       ScreenUtils.hide(this.container);
     }
   };

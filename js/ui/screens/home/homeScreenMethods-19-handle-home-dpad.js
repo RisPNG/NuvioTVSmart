@@ -319,6 +319,7 @@ export function createHomeScreenMethods19() {
             return;
           }
           this.markUserInteractionSinceHomePaint();
+          this.endedHeroTrailerKey = "";
           this.setFocusedNode(target, { suppressDelegatedFocus: true });
           if (this.isMainNode(target)) {
             this.lastMainFocus = target;
@@ -448,6 +449,7 @@ export function createHomeScreenMethods19() {
             }
             return;
           }
+          this.completeHomeRowsNearViewport?.(this.boundHomeViewport);
           // Camera animations already update row alpha in their own frames;
           // native/wheel scrolling gets the same cheap coalesced update here.
           if (

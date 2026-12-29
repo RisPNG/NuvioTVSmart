@@ -1,3 +1,4 @@
+import { hasVidaaRuntime, VidaaPluginService } from "./vidaa/companion.js";
 import { Platform } from "./index.js";
 import { BrowserPluginService } from "./browserPluginService.js";
 import { TizenCapabilities } from "./tizen/tizenCapabilities.js";
@@ -33,6 +34,7 @@ let lifecycleMonitorPauseWhen = null;
 export { PLUGIN_PROTOCOL_VERSION };
 
 function serviceForPlatform() {
+  if (hasVidaaRuntime()) return VidaaPluginService;
   if (Platform.isTizen()) return TizenPluginService;
   if (Platform.isWebOS()) return WebOsPluginService;
   if (Platform.getName() === "vega") return VegaPluginService;

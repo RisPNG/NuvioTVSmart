@@ -405,6 +405,7 @@ export function createSearchScreenMethods06() {
         this.voiceRecognition = null;
       }
       this.voiceSearchActive = false;
+      this.navModel = null;
       ScreenUtils.hide(this.container);
     }
   };

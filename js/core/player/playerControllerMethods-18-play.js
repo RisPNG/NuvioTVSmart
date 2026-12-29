@@ -1,3 +1,4 @@
+import { hasVidaaRuntime, VidaaPlaybackProxy } from "../../platform/vidaa/companion.js";
 import { observeProxyRedirects } from "./proxyRedirectObserver.js";
 import { BrowserPlaybackProxy, canUseBrowserService } from "../../platform/browserService.js";
 import { attachClearKeyMediaKeys, releaseClearKeyGuard } from "./clearKeyEme.js";
@@ -197,9 +198,11 @@ export function createPlayerControllerMethods18() {
           ? TizenPlaybackProxy
           : Platform.isWebOS()
             ? WebOsPlaybackProxy
-            : Platform.isBrowser() && canUseBrowserService() && !isInlineHls && !this.isLikelyDashMimeType(sourceType)
-              ? BrowserPlaybackProxy
-              : null;
+            : hasVidaaRuntime() && !isInlineHls
+              ? VidaaPlaybackProxy
+              : Platform.isBrowser() && canUseBrowserService() && !isInlineHls && !this.isLikelyDashMimeType(sourceType)
+                ? BrowserPlaybackProxy
+                : null;
         const isTizenAvPlayVod =
           Platform.isTizen() &&
           preferredEngine === this.getPlatformAvplayEngineName() &&
