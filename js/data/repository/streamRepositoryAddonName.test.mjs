@@ -149,10 +149,10 @@ test("a TMDB movie with no direct or inline streams uses the matching IMDb ID", 
 
 test("a series keeps episode numbers and only sends IDs supported by each add-on", async (t) => {
   const { TmdbService } = await import("../../core/tmdb/tmdbService.js");
-  const addons = ["tt", "tmdb:", "kitsu:"].map((id) => ({
+  const addons = ["tt", "tmdb:", "kitsu:"].map((id, index) => ({
     id,
     displayName: id,
-    baseUrl: "https://series.test",
+    baseUrl: `https://series-${index}.test`,
     resources: [{ name: "stream", types: ["series"], idPrefixes: [id] }]
   }));
   const mapped = t.mock.method(TmdbService, "tmdbToImdb", async () => "tt1234567");
