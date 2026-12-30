@@ -165,6 +165,8 @@ export function createPlayerControllerMethods12() {
       return candidates.find((candidate) => candidate !== currentEngine && !attemptedEngines.has(candidate)) || null;
     },
     isEngineFsPlaybackUrl(url = "") {
+      // Debrid add-ons also use /<info hash>/<file index>/ in their links. EngineFS is always local.
+      if (this.isRemoteDirectHttpSource(url)) return false;
       try {
         const parsedUrl = new URL(String(url || ""));
         return /\/([0-9a-f]{40})\/\d+(?:\/|$)/i.test(parsedUrl.pathname);
@@ -226,6 +228,12 @@ export function createPlayerControllerMethods12() {
         // Ignore HLS cleanup failures.
       }
       this.hlsInstance = null;
+      // Right after its own media reset, hls.js leaves its revoked blob on the
+      // element. That load fails later and would hit the next engine (#2702).
+      if (this.video?.getAttribute?.("src")?.startsWith("blob:")) {
+        this.video.removeAttribute("src");
+        this.video.load();
+      }
     },
     teardownDashInstance() {
       if (!this.dashInstance) {

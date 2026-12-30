@@ -7,6 +7,7 @@ import { normalizeClearKeys } from "../streams/clearKeys.js";
 import { describeSourceHost, isDirectMediaProbeResponse, resolveTizenDirectRedirect } from "../../platform/tizen/tizenRedirectResolver.js";
 import { findExpiringLink } from "../streams/expiringLinks.js";
 import { ExpiringHlsSession } from "./expiringHls.js";
+import { openTizenMkvSession } from "./tizenMkvSubtitles.js";
 import * as internals from "./playerController.js";
 
 export function createPlayerControllerMethods18() {
@@ -77,7 +78,9 @@ export function createPlayerControllerMethods18() {
         streamIdentity = null,
         cloudSessionToken = null,
         preserveTrackSelections = false,
-        forceLocalProxy = false
+        forceLocalProxy = false,
+        // Resolves the function that opens another version of the file in its place.
+        prepareNativeSource = null
       } = {}
     ) {
       this.cancelProxyRedirectObservation?.();
@@ -166,6 +169,13 @@ export function createPlayerControllerMethods18() {
           // can distinguish a supported MSE path from a platform that needs the
           // existing AVPlay/native-HLS fallback ladder.
           await this.ensureAdaptiveLibrariesForSource(sourceType, "hls.js");
+          if (!this.isPlaybackRequestActive(playToken, requestedUrl)) {
+            return;
+          }
+        }
+        if (!forceEngine && !Platform.isTizen() && !this.video.loadNativeSource && this.isLikelyDashMimeType(sourceType)) {
+          // Same for dash.js, which is only offered once loaded.
+          await this.ensureAdaptiveLibrariesForSource(sourceType, "dash.js");
           if (!this.isPlaybackRequestActive(playToken, requestedUrl)) {
             return;
           }
@@ -484,6 +494,27 @@ export function createPlayerControllerMethods18() {
         this.video.removeAttribute("src");
         this.video.load();
         this.resetNativeMediaState();
+        // Keep resume pending while the MKV service opens. Otherwise a video
+        // event can seek the empty HTML element before AVPlay takes over.
+        let mkvSession = null;
+        if (
+          isTizenAvPlayVod &&
+          !tizenProxyUnavailable &&
+          !forceEngine &&
+          !isAdaptiveSource &&
+          sourceType !== "video/mp4" &&
+          !this.currentClearKeys &&
+          !routedThroughLocalProxy &&
+          !forceTizenLocalProxy &&
+          !Object.keys(requestHeaders || {}).length &&
+          !this.isEngineFsPlaybackUrl(playbackUrl)
+        ) {
+          mkvSession = await openTizenMkvSession(this, requestedUrl, playbackUrl, playToken);
+          if (!this.isPlaybackRequestActive(playToken, playbackUrl)) {
+            mkvSession?.close();
+            return;
+          }
+        }
         if (this.playbackTeardownPendingToken === playToken) {
           this.playbackTeardownPendingToken = 0;
         }
@@ -505,7 +536,12 @@ export function createPlayerControllerMethods18() {
             ? { url: requestedUrl, viaLocalProxy: routedThroughLocalProxy }
             : null;
         if (preferredEngine === this.getPlatformAvplayEngineName()) {
-          const avplayStarted = this.playWithAvPlay(playbackUrl, requestHeaders, sourceType, playToken);
+          let avplayStarted = false;
+          if (mkvSession) {
+            avplayStarted = this.playWithAvPlay(mkvSession.url, {}, sourceType, playToken, playbackUrl, mkvSession);
+            if (!avplayStarted) mkvSession.close();
+          }
+          if (!avplayStarted) avplayStarted = this.playWithAvPlay(playbackUrl, requestHeaders, sourceType, playToken);
           if (!avplayStarted) {
             if (tizenAvPlayFallbackForProxyUnavailable) {
               this.isPlaying = false;
@@ -611,7 +647,12 @@ export function createPlayerControllerMethods18() {
               return fallbackStarted;
             }
           });
+        } else if (preferredEngine === "native-file" && prepareNativeSource && (await this.startReplacementSource(prepareNativeSource))) {
+          // The conversion loads the file by itself.
         } else {
+          if (!this.isPlaybackRequestActive(playToken, playbackUrl)) {
+            return;
+          }
           const isWebOsEngineFsPlayback = Platform.isWebOS() && this.isEngineFsPlaybackUrl(playbackUrl);
           const isWebOsMatroskaPlayback = Platform.isWebOS() && this.normalizeMimeType(sourceType) === "video/x-matroska";
           const shouldStageWebOsNativePlayback = isWebOsEngineFsPlayback || isWebOsMatroskaPlayback;
@@ -642,6 +683,9 @@ export function createPlayerControllerMethods18() {
           });
         }
 
+        if (!this.isPlaybackRequestActive(playToken)) {
+          return;
+        }
         this.isPlaying = true;
         this.syncPlaybackKeepAwake();
         this.startProgressSaving();

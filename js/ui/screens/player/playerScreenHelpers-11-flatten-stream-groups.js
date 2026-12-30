@@ -8,6 +8,7 @@ import { WebOsEngineFsResolver } from "../../../core/p2p/webosEngineFsResolver.j
 import { TizenStreamingServerResolver } from "../../../core/p2p/tizenStreamingServerResolver.js";
 
 import { streamMergeKey, mergeStreamItem } from "./playerScreenHelpers-10-format-subtitle-track-display.js";
+import { readableVidaaText } from "../../../platform/vidaa/vidaaText.js";
 import { t } from "./playerScreenHelpers-02-language-code-aliases.js";
 
 export function flattenStreamGroups(streamResult) {
@@ -39,10 +40,10 @@ export function flattenStreamGroups(streamResult) {
         id:
           stream.id ||
           `${addonName}-${index}-${stream.url || stream.externalUrl || stream.ytId || stream.infoHash || resolve.infoHash || resolve.magnetUri || ""}`,
-        label: stream.name || stream.title || `${addonName} stream`,
+        label: readableVidaaText(stream.name || stream.title || `${addonName} stream`),
         name: stream.name || null,
         title: stream.title || null,
-        description: stream.description || stream.name || "",
+        description: readableVidaaText(stream.description || stream.name || ""),
         addonId: stream.addonId || group.addonId || null,
         addonBaseUrl: stream.addonBaseUrl || group.addonBaseUrl || null,
         addonName,

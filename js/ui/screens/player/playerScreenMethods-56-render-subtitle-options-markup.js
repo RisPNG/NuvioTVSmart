@@ -141,7 +141,7 @@ export function createPlayerScreenMethods56() {
       if (!changed) {
         return;
       }
-      const options = this.getSubtitleOptionsForLanguage(this.getSelectedSubtitleLanguageKey());
+      const options = this.getSubtitleOptionsForLanguage(this.getSubtitleDisplayLanguageKey());
       if (options.length < SUBTITLE_VIRTUALIZATION_THRESHOLD) {
         return;
       }
@@ -169,8 +169,8 @@ export function createPlayerScreenMethods56() {
       if (!(rail instanceof HTMLElement) || !this.subtitleDialogVisible) {
         return false;
       }
-      const selectedLanguageKey = this.getSelectedSubtitleLanguageKey();
-      const options = this.getSubtitleOptionsForLanguage(selectedLanguageKey);
+      const displayLanguageKey = this.getSubtitleDisplayLanguageKey();
+      const options = this.getSubtitleOptionsForLanguage(displayLanguageKey);
       const subtitleLoadingVisible = Boolean(
         this.subtitleLoading ||
         this.manifestLoading ||
@@ -179,9 +179,9 @@ export function createPlayerScreenMethods56() {
       );
       rail.innerHTML = this.renderSubtitleOptionsMarkup(options, {
         subtitleLoadingVisible,
-        languageKey: selectedLanguageKey
+        languageKey: displayLanguageKey
       });
-      rail.classList.toggle("hidden", selectedLanguageKey === SUBTITLE_LANGUAGE_OFF_KEY && !subtitleLoadingVisible);
+      rail.classList.toggle("hidden", displayLanguageKey === SUBTITLE_LANGUAGE_OFF_KEY && !subtitleLoadingVisible);
       this.renderedSubtitleDialogMarkup = "";
       this.applySubtitleOptionVirtualScrollPosition();
       if (scheduleMeasurement) {

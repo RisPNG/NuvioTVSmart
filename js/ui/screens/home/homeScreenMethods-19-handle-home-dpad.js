@@ -69,8 +69,11 @@ export function createHomeScreenMethods19() {
       // Tizen fast path: background catalog/CW batches must not trigger a
       // full re-render while D-pad input is settling (see
       // shouldDeferHomeRenderForInput). One timestamp covers first presses
-      // and repeats on every layout.
+      // and repeats on every layout. A vertical press that cannot move gives the
+      // previous time back, or it would keep postponing the row it is waiting for.
+      const previousRenderInputAt = this.lastHomeRenderInputAt;
       this.lastHomeInputAt = Date.now();
+      this.lastHomeRenderInputAt = this.lastHomeInputAt;
 
       const inputMeta = {
         repeat: Boolean(event?.repeat)
@@ -83,6 +86,9 @@ export function createHomeScreenMethods19() {
         (direction === "up" || direction === "down") &&
         this.startModernVerticalFastScroll(direction === "down" ? 1 : -1)
       ) {
+        if (!this.modernVerticalFastScrollState) {
+          this.lastHomeRenderInputAt = previousRenderInputAt;
+        }
         return true;
       }
 
@@ -92,6 +98,7 @@ export function createHomeScreenMethods19() {
         const repeatTimes = this.lastDirectionalKeyAtByDirection || (this.lastDirectionalKeyAtByDirection = {});
         const lastDirectionalKeyAt = Number(repeatTimes[direction] || 0);
         if (lastDirectionalKeyAt > 0 && now - lastDirectionalKeyAt < repeatThrottleMs) {
+          this.lastHomeRenderInputAt = previousRenderInputAt;
           return true;
         }
         repeatTimes[direction] = now;
@@ -156,6 +163,7 @@ export function createHomeScreenMethods19() {
         const targetRow = row + delta;
         const targetRowNodes = nav.rows[targetRow] || null;
         if (!targetRowNodes || !targetRowNodes.length) {
+          this.lastHomeRenderInputAt = previousRenderInputAt;
           return true;
         }
         const target = this.resolvePreferredNodeForRow(targetRowNodes, col);
