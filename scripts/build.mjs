@@ -633,16 +633,11 @@ async function buildCSS() {
       return numA - numB;
     });
 
-  // Preserve cascade order: tokens/base first, layout, components, then
-  // any future stylesheets, with themes last so overrides win.
-  const orderedFiles = ["base.css", "layout.css", ...componentFiles];
+  // Preserve cascade order: tokens/base first, components, then any other stylesheet.
+  const orderedFiles = ["base.css", ...componentFiles];
   const orderedSet = new Set([...orderedFiles, "components.css", BUNDLED_CSS_FILE]);
-  const extraFiles = files
-    .filter((file) => file.endsWith(".css") && !orderedSet.has(file) && file !== "themes.css")
-    .sort();
-  const finalOrder = [...orderedFiles, ...extraFiles, "themes.css"].filter((file) =>
-    files.includes(file)
-  );
+  const extraFiles = files.filter((file) => file.endsWith(".css") && !orderedSet.has(file)).sort();
+  const finalOrder = [...orderedFiles, ...extraFiles].filter((file) => files.includes(file));
 
   const remoteImports = [];
   const seenRemoteImports = new Set();
@@ -736,7 +731,16 @@ async function copyOptionalRootFile(fileName, { fallback = null, defaultContents
 // them for JavaScript versions because of U+180E whitespace, named groups and the
 // s flag, which the app does not need from it (see js/core/util/dotAllRegExp.js).
 // On a 2018 Samsung TV over a third of the startup CPU time was inside them.
-const MODERN_CORE_JS_EXCLUDED_MODULES = ["es.string.trim", "es.regexp.exec", "es.string.replace"];
+const MODERN_CORE_JS_EXCLUDED_MODULES = [
+  "es.string.trim",
+  "es.regexp.exec",
+  "es.string.replace",
+  // JSON.rawJSON, which the app does not use. To support it before Chromium 114
+  // core-js runs JSON.stringify through a JavaScript callback for every value.
+  "es.json.stringify",
+  "es.json.raw-json",
+  "es.json.is-raw-json"
+];
 
 // Built-ins the legacy (Chromium 38) core-js bundle leaves native. Chromium 38
 // already has all of them; core-js would swap them for JavaScript versions only
@@ -996,6 +1000,22 @@ async function buildSubtitleAutoSyncWorker() {
   });
 }
 
+// ES5 for every engine: the TVs on the legacy bundle gain the most from leaving the main thread.
+async function buildArtworkPaletteWorker() {
+  await build({
+    entryPoints: [path.join(rootDir, "js", "ui", "components", "artworkPaletteWorker.js")],
+    outfile: path.join(distDir, "assets", "runtime", "artwork-palette-worker.js"),
+    bundle: true,
+    platform: "browser",
+    format: "iife",
+    target: ["es5"],
+    supported: ES5_SUPPORTED,
+    plugins: [legacyBabelPlugin()],
+    minify: !debugBundle,
+    legalComments: "none"
+  });
+}
+
 // Chromium 56 compiles "(function(){" right away, but parses the arrow wrapper
 // esbuild emits twice: once to skip it and again when it is called.
 async function useFunctionWrapper(bundlePath) {
@@ -1224,6 +1244,13 @@ async function buildBundle() {
   );
 }
 
+const ES5_SUPPORTED = {
+  arrow: false,
+  "const-and-let": false,
+  "template-literal": false,
+  "object-extensions": false
+};
+
 function legacyBabelPlugin() {
   const babelOptions = {
     babelrc: false,
@@ -1305,12 +1332,7 @@ async function buildLegacyBundle() {
     format: "iife",
     sourcemap: debugBundle,
     target: ["es5"],
-    supported: {
-      arrow: false,
-      "const-and-let": false,
-      "template-literal": false,
-      "object-extensions": false
-    },
+    supported: ES5_SUPPORTED,
     plugins: [legacyBabelPlugin(), legacyRouteChunkPlugin()],
     define: {
       "process.env.NODE_ENV": '"production"',
@@ -1375,6 +1397,7 @@ async function runBuild() {
     });
     await buildPluginRuntimeAssets();
     await buildSubtitleAutoSyncWorker();
+    await buildArtworkPaletteWorker();
     await cp(
       path.join(rootDir, "node_modules", "libbitsub", "pkg", "libbitsub_bg.wasm"),
       path.join(distDir, "assets", "libs", "libbitsub_bg.wasm")

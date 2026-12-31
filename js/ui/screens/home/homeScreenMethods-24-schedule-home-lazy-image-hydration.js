@@ -183,12 +183,11 @@ export function createHomeScreenMethods24() {
             this.shouldUseBoundedHomeImageHydration() && retryLastInputAt > 0
               ? HOME_BOUNDED_HYDRATION_PACE_QUIET_MS - (Date.now() - retryLastInputAt)
               : 0;
-          const hasCameraScrollingClass = Boolean(this.container?.querySelector?.(".is-camera-scrolling"));
           if (
-            this.isModernHydrationScrollActive() ||
-            hasCameraScrollingClass ||
+            retryPaceRemainingMs > 0 ||
             (targetTrack && this.isScrollAnimationActive?.(targetTrack, "x")) ||
-            retryPaceRemainingMs > 0
+            this.isModernHydrationScrollActive() ||
+            this.container?.querySelector?.(".is-camera-scrolling")
           ) {
             this.homeLazyImageHydrationSettleTimer = setTimeout(
               retryAfterVerticalSettle,
@@ -241,6 +240,39 @@ export function createHomeScreenMethods24() {
           focusedRowOnly: onlyFocusedRow,
           includeNeighborRows: includeNeighbors
         });
+      });
+    },
+    scheduleMovingRowArtwork() {
+      if (this.homeMovingRowArtworkRaf) {
+        return;
+      }
+      this.homeMovingRowArtworkRaf = requestAnimationFrame(() => {
+        this.homeMovingRowArtworkRaf = 0;
+        const anchor = this.getCurrentFocusedNode();
+        const row = anchor?.closest?.(HOME_LAZY_IMAGE_ROW_SELECTOR) || null;
+        const entry = row && this.homeLazyImageHydrationIndex?.find((candidate) => candidate.row === row);
+        if (!entry) {
+          return;
+        }
+        // Cards appended during the hold are not indexed until the row settles.
+        entry.images = Array.from(row.querySelectorAll(HOME_LAZY_IMAGE_LIFECYCLE_SELECTOR));
+        if (row !== this.lastHomeLazyImageHydrationAnchorRow) {
+          // The settled pass still owes the other rows their artwork.
+          this.homeLazyImageHydrationNeedsFullScan = true;
+        }
+        this.hydrateHomeLazyImages(anchor, { focusedRowOnly: true });
+      });
+    },
+    scheduleAppendedHomeCardHydration(track) {
+      // Cards can be appended while a D-pad animation is still running. Keep
+      // the index rebuild behind the same settle gate as the track scroll.
+      const waitForScroll =
+        this.shouldUseBoundedHomeImageHydration() &&
+        Boolean(this.homeLazyImageHydrationSettleTimer || this.isScrollAnimationActive(track, "x") || this.isModernHydrationScrollActive());
+      this.scheduleHomeLazyImageHydration(waitForScroll ? this.getCurrentFocusedNode() : null, {
+        refreshIndex: true,
+        viewportChanged: waitForScroll,
+        deferUntilVerticalSettle: waitForScroll
       });
     },
     buildHomeLazyImageHydrationIndex() {
@@ -466,6 +498,10 @@ export function createHomeScreenMethods24() {
             }
             if (rect.right >= visibleRect.left - imageHorizontalMargin) {
               passedLeftEdge = true;
+            } else if (useBoundedTvHydration && isHorizontalTrackRow) {
+              // Keep skipped posters pending for reverse navigation without
+              // putting them ahead of visible cards in the TV artwork queue.
+              continue;
             }
             if (rect.left > visibleRect.right + imageHorizontalMargin) {
               if (isHorizontalTrackRow && passedLeftEdge) {
@@ -502,7 +538,7 @@ export function createHomeScreenMethods24() {
       });
       // Complete geometry reads before changing image layout/loading state.
       if (this.isLegacyTvRuntime() || this.isPerformanceConstrained()) {
-        this.commitHomeLazyImageSources(pendingLoads, anchorNode, anchorRow);
+        this.commitHomeLazyImageSources(pendingLoads, anchorNode, anchorRow, visibleRect);
       } else {
         pendingLoads.forEach(({ image, src, row, priority, rect, fit }) => {
           this.assignHomeLazyImageSource(image, src, priority, { rect, fit, row });
@@ -868,7 +904,7 @@ export function createHomeScreenMethods24() {
       }
       return released;
     },
-    commitHomeLazyImageSources(queued = [], anchorNode = null, anchorRow = null) {
+    commitHomeLazyImageSources(queued, anchorNode, anchorRow, visibleRect) {
       const pending = this.homeLazyImageCommitQueue || (this.homeLazyImageCommitQueue = []);
       const nextOrder = () => {
         this.homeLazyImageCommitOrder = Number(this.homeLazyImageCommitOrder || 0) + 1;
@@ -877,6 +913,8 @@ export function createHomeScreenMethods24() {
       const isCurrentFocusedImage = (image) =>
         Boolean(anchorNode && (anchorNode === image || anchorNode.contains?.(image) || image.closest(".focusable") === anchorNode));
       pending.forEach((entry) => {
+        // Only a fresh measurement can promote a pending card after scrolling.
+        entry.visibleNeighbor = false;
         entry.isFocusedImage = isCurrentFocusedImage(entry.image);
         entry.priority = entry.row === anchorRow ? (entry.isFocusedImage ? 0 : 1) : 2;
       });
@@ -884,20 +922,28 @@ export function createHomeScreenMethods24() {
         if (!(entry?.image instanceof HTMLImageElement) || !entry.image.isConnected || !entry.image.dataset.src) {
           return;
         }
+        const { rect } = entry;
+        entry.visibleNeighbor = Boolean(
+          entry.priority === 1 &&
+          rect &&
+          rect.right > visibleRect.left &&
+          rect.left < visibleRect.right &&
+          rect.bottom > visibleRect.top &&
+          rect.top < visibleRect.bottom
+        );
+        entry.order = nextOrder();
         const existingIndex = pending.findIndex((candidate) => candidate.image === entry.image);
+        // Replace the previous snapshot, including the geometry used by the rescaler.
         if (existingIndex >= 0) {
-          const existing = pending[existingIndex];
-          existing.src = entry.src;
-          existing.row = entry.row;
-          existing.isFocusedRow = entry.isFocusedRow;
-          existing.isFocusedImage = entry.isFocusedImage;
-          existing.priority = entry.priority;
-          existing.order = nextOrder();
-          return;
+          pending[existingIndex] = entry;
+        } else {
+          pending.push(entry);
         }
-        pending.push({ ...entry, order: nextOrder() });
       });
-      pending.sort((left, right) => left.priority - right.priority || left.order - right.order);
+      pending.sort(
+        (left, right) =>
+          left.priority - right.priority || Number(right.visibleNeighbor) - Number(left.visibleNeighbor) || left.order - right.order
+      );
       if (!pending.length || this.homeLazyImageCommitRaf) {
         return;
       }

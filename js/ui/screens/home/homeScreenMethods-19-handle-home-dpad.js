@@ -443,11 +443,24 @@ export function createHomeScreenMethods19() {
               this.scheduleHomeViewportFocusSync(track);
             }
             if (track?.matches?.(".home-track, .home-grid-track") && this.shouldUseBoundedHomeImageHydration()) {
+              const animatingX = this.layoutMode === "modern" && this.isScrollAnimationActive?.(track, "x");
+              const pending = this.pendingHomeLazyImageAnchor;
+              // The settle timer already polls this spring and will scan the final viewport.
+              if (
+                animatingX &&
+                this.homeLazyImageHydrationSettleTimer &&
+                this.pendingHomeLazyImageSettleViewportChanged &&
+                pending?.isConnected &&
+                pending === this.currentFocusedNode &&
+                pending.matches?.(".focusable.focused") &&
+                pending.closest(".home-track, .home-grid-track") === track &&
+                !this.isLegacyTvRuntime()
+              ) {
+                return;
+              }
               const anchor = track.querySelector(".focusable.focused") || track.querySelector(".focusable");
               if (anchor) {
-                const deferTrackHydration = Boolean(
-                  this.layoutMode === "modern" && (this.isScrollAnimationActive?.(track, "x") || this.isModernHydrationScrollActive?.())
-                );
+                const deferTrackHydration = Boolean(animatingX || (this.layoutMode === "modern" && this.isModernHydrationScrollActive?.()));
                 this.scheduleHomeLazyImageHydration(anchor, {
                   viewportChanged: true,
                   deferUntilVerticalSettle: deferTrackHydration,

@@ -7,13 +7,13 @@ const { createLogShare } = require("./log-share.cjs");
 const { createSubtitleWorker } = require("./subtitle-worker-client.cjs");
 const { createTorrents } = require("./torrents.cjs");
 const { createUsenet } = require("./usenet.cjs");
-const { handlePhoneService } = require("../vega/companion/phoneServices.js");
+const { handlePhoneService } = require("../phone-services.js");
 const phoneServices = [
-  require("../services/subtitle-font-upload.cjs"),
-  require("../services/phone-config.cjs"),
-  require("../services/custom-poster-config.cjs")
+  require("../subtitle-font-upload.cjs"),
+  require("../phone-config.cjs"),
+  require("../custom-poster-config.cjs")
 ];
-const { validatePluginFetchRequest } = require("../js/core/player/pluginSecurity.js");
+const { validatePluginFetchRequest } = require("../../js/core/player/pluginSecurity.js");
 
 // The settings screens call these pages on the port reported by "health".
 const PHONE_ROUTES = new Set(["/font-upload", "/phone-config", "/poster-config"]);
@@ -58,7 +58,7 @@ function createCompanion(options = {}) {
   });
   const torrents = createTorrents({ directory, ...(options.engine || {}) });
   const usenet = createUsenet({ directory, ...(options.engine || {}) });
-  const token = randomBytes(32).toString("hex");
+  const token = options.token || randomBytes(32).toString("hex");
   const sources = new Map();
   let lastError = null;
   const health = {

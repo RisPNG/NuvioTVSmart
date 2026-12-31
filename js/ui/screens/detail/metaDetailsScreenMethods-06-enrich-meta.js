@@ -93,6 +93,8 @@ export function createMetaDetailsScreenMethods06() {
           // Preserve addon dates, matching Android's TMDB enrichment policy.
           released: meta.released || meta.releaseDate || meta.release_date || null,
           runtime: settings.useDetails ? enrichment.runtime || meta.runtime : meta.runtime,
+          status: settings.useDetails ? enrichment.status || meta.status : meta.status,
+          ageRating: settings.useDetails ? enrichment.ageRating || meta.ageRating : meta.ageRating,
           country: settings.useDetails ? enrichment.country || meta.country : meta.country,
           language: settings.useDetails ? enrichment.language || meta.language : meta.language,
           originalLanguage: enrichment.originalLanguage || meta.originalLanguage || meta.original_language || null,
@@ -100,6 +102,13 @@ export function createMetaDetailsScreenMethods06() {
           tmdbRating:
             settings.useBasicInfo && typeof enrichment.rating === "number" ? Number(enrichment.rating.toFixed(1)) : meta.tmdbRating || null,
           credits: settings.useCredits ? enrichment.credits || meta.credits || null : meta.credits || null,
+          director: settings.useCredits && enrichment.director?.length ? enrichment.director : meta.director,
+          writer: settings.useCredits && enrichment.writer?.length ? enrichment.writer : meta.writer,
+          // Android replaces the add-on people as soon as TMDB has any.
+          leadPeople:
+            settings.useCredits && (enrichment.leadPeople?.length || enrichment.credits?.cast?.length)
+              ? enrichment.leadPeople
+              : meta.leadPeople,
           companies:
             settings.useProductions && Array.isArray(enrichment.companies) && enrichment.companies.length
               ? enrichment.companies
@@ -196,7 +205,7 @@ export function createMetaDetailsScreenMethods06() {
         contentType: normalizedType,
         language: settings.language
       });
-      const fallbackCast = extractCast({ credits: enrichment?.credits || null });
+      const fallbackCast = extractCast({ credits: enrichment?.credits || null, leadPeople: enrichment?.leadPeople });
       return Array.isArray(fallbackCast) ? fallbackCast : [];
     },
     async fetchSeriesRatingsBySeason(meta, episodes = this.episodes) {

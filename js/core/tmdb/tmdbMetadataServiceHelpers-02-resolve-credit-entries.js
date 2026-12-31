@@ -36,6 +36,30 @@ export function resolveCredits(credits, englishNames, language) {
   };
 }
 
+const MAX_LEAD_PEOPLE = 12;
+
+// Android: a series exposes its creators, a movie its directors; the writers only without them.
+export function resolveLeadCredits({ type, createdBy, crew } = {}) {
+  const people = (items, job) =>
+    (Array.isArray(items) ? items : []).filter((person) => String(person?.name || "").trim() && (!job || job.test(person?.job || "")));
+  const names = (items) => [...new Set(items.map((person) => person.name.trim()))];
+  const directors = type === "tv" ? people(createdBy) : people(crew, /^director$/i);
+  const writers = directors.length ? [] : people(crew, /writer|screenplay/i);
+  const character = !directors.length ? "Writer" : type === "tv" ? "Creator" : "Director";
+  const byId = new Map();
+  (directors.length ? directors : writers).forEach((person) => {
+    if (person.id && !byId.has(person.id)) {
+      byId.set(person.id, { name: person.name.trim(), character, photo: person.profile_path || "", tmdbId: person.id });
+    }
+  });
+  return {
+    director: names(directors),
+    writer: names(writers),
+    // shortcut: 12 cards like the TMDB cast, raise it if the cast row ever renders only its visible cards
+    leadPeople: [...byId.values()].slice(0, MAX_LEAD_PEOPLE)
+  };
+}
+
 export function toImageUrl(path, kind = "backdrop") {
   if (!path) {
     return null;
@@ -65,6 +89,11 @@ export function buildTmdbImageLanguageFilter(language = "") {
   return [...new Set([languageCode, locale, "en", "null"])].join(",");
 }
 
+export function tmdbRegionForLanguage(normalizedLanguage) {
+  const [languageCode, region = ""] = String(normalizedLanguage || "en").split("-", 2);
+  return region.length === 2 ? region.toUpperCase() : TMDB_LANGUAGE_DEFAULT_REGIONS[languageCode.toLowerCase()] || "";
+}
+
 export function selectBestLocalizedImagePath(images = [], normalizedLanguage = "en") {
   const entries = Array.isArray(images) ? images : [];
   if (!entries.length) {
@@ -74,13 +103,7 @@ export function selectBestLocalizedImagePath(images = [], normalizedLanguage = "
   const languageCode = String(normalizedLanguage || "en")
     .split("-", 1)[0]
     .toLowerCase();
-  const explicitRegion = String(normalizedLanguage || "")
-    .split("-", 2)[1]
-    ?.toUpperCase();
-  const regionCode =
-    explicitRegion?.length === 2
-      ? explicitRegion
-      : TMDB_LANGUAGE_DEFAULT_REGIONS[languageCode] || (languageCode === "pt" ? "PT" : languageCode === "es" ? "ES" : "");
+  const regionCode = tmdbRegionForLanguage(normalizedLanguage);
 
   return (
     entries
