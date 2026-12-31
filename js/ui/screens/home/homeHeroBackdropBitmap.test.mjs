@@ -200,7 +200,8 @@ test("the hero waits for the colours around it and fades together with them", as
   assert.deepEqual(shown, [["https://img/b.webp", true]]);
 });
 
-test("the outgoing artwork is released after its fade even while the next preload is pending", async () => {
+test("the outgoing artwork is released after its fade even while the next preload is pending", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   for (const bitmap of [null, { width: 1920, height: 1080 }]) {
     const results = {
       "https://img/b.webp": { loaded: true, bitmap },
@@ -209,13 +210,15 @@ test("the outgoing artwork is released after its fade even while the next preloa
     };
     const { swap, wrap, image } = setup(results);
     swap(image, "https://img/b.webp");
-    await settle();
+    await Promise.resolve();
+    t.mock.timers.runAll();
     swap(image, "https://img/c.webp", "", 30);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await Promise.resolve();
+    t.mock.timers.tick(10);
     const ghost = wrap.children.find((node) => node.classList.has(GHOST));
     assert.ok(ghost.classList.has("is-fading-out"), "the fade is running");
     swap(image, "https://img/d.webp");
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    t.mock.timers.tick(60);
     assert.ok(!wrap.children.includes(ghost), "the faded artwork is gone");
     const visible = bitmap ? wrap.children.at(-1) : image;
     assert.ok(visible.classList.has("is-visible"), "the current artwork stays on screen");
