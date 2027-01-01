@@ -152,3 +152,22 @@ test("colours take turns on two layers, survive a new render and leave with the 
     Object.assign(globalThis, previous);
   }
 });
+
+test("Classic focus samples the visible Continue Watching image", () => {
+  const item = {
+    heroSource: "continueWatching",
+    type: "series",
+    episodeThumbnail: "still",
+    poster: "p",
+    backdrop: "b"
+  };
+  const art = (cardStyle, enabled) =>
+    classicFocusArtwork(item, false, false, {
+      continueWatchingCardStyle: cardStyle,
+      useEpisodeThumbnailsInCw: enabled
+    }).url;
+  assert.equal(art("poster", true), "p");
+  assert.equal(art("card", true), "still");
+  assert.equal(art("card", false), "b");
+  assert.equal(art("wide", false), "p");
+});

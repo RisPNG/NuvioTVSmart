@@ -116,7 +116,24 @@ function createHeroHarness({
     context
   );
 
-  const heroNode = { classList: { add() {}, remove() {} } };
+  // Real classList semantics: add() and remove() always write the attribute,
+  // toggle(name, force) only when the state changes.
+  const heroClasses = new Set();
+  const heroClassWrites = [];
+  const write = (name, present) => {
+    if (present) heroClasses.add(name);
+    else heroClasses.delete(name);
+    heroClassWrites.push(present);
+  };
+  const heroNode = {
+    classList: {
+      add: (name) => write(name, true),
+      remove: (name) => write(name, false),
+      toggle(name, force) {
+        if (heroClasses.has(name) !== force) write(name, force);
+      }
+    }
+  };
   const trackNode = { id: "track-1" };
   const card = {
     isConnected: true,
@@ -174,6 +191,10 @@ function createHeroHarness({
     card,
     calls,
     scheduler,
+    heroClassWrites,
+    setNow(next) {
+      nowMs = next;
+    },
     advanceNow(deltaMs) {
       nowMs += deltaMs;
     },
@@ -287,6 +308,21 @@ test("full TV requests the details while the focus settles, once per title (#250
   constrained.scheduler.flushTimers();
   constrained.scheduler.flushRafs();
   assert.equal(constrained.calls.metadata.length, 0, "constrained TVs wait for the dwell");
+});
+
+test("the hero copy is hidden once per run of rapid presses, not on every press (#2961)", () => {
+  const harness = createHeroHarness();
+  const press = (at) => {
+    harness.setNow(at);
+    harness.screen.scheduleModernHeroUpdate(harness.card);
+  };
+  [10000, 10050, 10100, 10150].forEach(press);
+  assert.deepEqual(harness.heroClassWrites, [true]);
+  [10400, 10800].forEach(press);
+  assert.deepEqual(harness.heroClassWrites, [true, false], "a slower press shows it again");
+  press(10850);
+  harness.screen.cancelPendingHeroFocus();
+  assert.deepEqual(harness.heroClassWrites, [true, false, true, false]);
 });
 
 test("cancelling pending hero focus on TV aborts the enrichment dwell", () => {
@@ -539,13 +575,18 @@ test("focusNode skips redundant vertical visibility check on same-row horizontal
     horizontal: [],
     heroUpdates: [],
     posterFlows: [],
-    movingRowPasses: 0
+    movingRowPasses: 0,
+    retries: [],
+    hydrationOptions: []
   };
 
   const screen = Object.assign(Object.create(context.api), {
     layoutMode: "modern",
     scheduleMovingRowArtwork() {
       calls.movingRowPasses += 1;
+    },
+    retryFailedHomeArtwork(node) {
+      calls.retries.push(node.id);
     },
     refreshPendingHomeTrailerCleanup() {},
     getExpandedPosterScrollAdjustments: () => ({ horizontal: 0, vertical: 0 }),
@@ -554,7 +595,9 @@ test("focusNode skips redundant vertical visibility check on same-row horizontal
     isPerformanceConstrained: () => constrained,
     isLegacyTvRuntime: () => legacyTv,
     shouldUseImmediateFocusScroll: () => constrained,
-    scheduleHomeLazyImageHydration() {},
+    scheduleHomeLazyImageHydration(target, options) {
+      calls.hydrationOptions.push({ id: target.id, ...options });
+    },
     isCollectionFolderNode: () => false,
     setSidebarExpanded() {},
     isSidebarNode: (node) => node?.dataset?.navZone === "sidebar",
@@ -592,6 +635,13 @@ test("focusNode skips redundant vertical visibility check on same-row horizontal
   assert.equal(calls.posterFlows.at(-1).id, "b");
   assert.equal(calls.posterFlows.at(-1).options.deferUntilVerticalSettle, true);
 
+  assert.equal(calls.retries.at(-1), "b", "focusing a failed card requeues its artwork");
+  assert.equal(
+    calls.hydrationOptions.at(-1).viewportChanged,
+    false,
+    "a same-row horizontal move keeps the focused-row pass"
+  );
+
   // Entering main from sidebar still aligns vertical visibility.
   screen.focusNode(sidebarNode, cardA, "right");
   assert.equal(
@@ -599,12 +649,22 @@ test("focusNode skips redundant vertical visibility check on same-row horizontal
     1,
     "sidebar -> main entry keeps ensureMainVerticalVisibility"
   );
+  assert.equal(
+    calls.hydrationOptions.at(-1).viewportChanged,
+    false,
+    "sidebar focus does not request a Home viewport scan"
+  );
 
   // Vertical move keeps ensureMainVerticalVisibility and deferUntilVerticalSettle: true.
   screen.focusNode(cardA, cardOtherRow, "down");
   assert.equal(calls.vertical.length, 2);
   assert.equal(calls.heroUpdates.at(-1).id, "c");
   assert.equal(calls.heroUpdates.at(-1).options.deferUntilVerticalSettle, true);
+  assert.equal(
+    calls.hydrationOptions.at(-1).viewportChanged,
+    true,
+    "a vertical move must rescan the rows the camera reveals after settling"
+  );
 
   // Only a horizontal press that restarts a pending settle wait loads the moving row.
   assert.equal(calls.movingRowPasses, 0, "isolated presses keep the settled pass only");

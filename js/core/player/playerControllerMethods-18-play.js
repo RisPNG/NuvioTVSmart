@@ -1,3 +1,4 @@
+import { inspectPlaylist } from "./playlistResponse.js";
 import { hasVidaaRuntime, VidaaPlaybackProxy } from "../../platform/vidaa/companion.js";
 import { observeProxyRedirects } from "./proxyRedirectObserver.js";
 import { BrowserPlaybackProxy, canUseBrowserService } from "../../platform/browserService.js";
@@ -63,6 +64,7 @@ export function createPlayerControllerMethods18() {
         imdbId = null,
         tmdbId = null,
         traktId = null,
+        addonBaseUrl = null,
         videoId = null,
         season = null,
         episode = null,
@@ -126,6 +128,7 @@ export function createPlayerControllerMethods18() {
         this.currentImdbId = imdbId || null;
         this.currentTmdbId = tmdbId || null;
         this.currentTraktId = traktId || null;
+        this.currentAddonBaseUrl = addonBaseUrl;
         this.currentVideoId = videoId;
         this.currentSeason = season == null ? null : Number(season);
         this.currentEpisode = episode == null ? null : Number(episode);
@@ -220,8 +223,8 @@ export function createPlayerControllerMethods18() {
         // The local proxy is only a fallback: never require it for a source that
         // plays without it.
         // - Redirect-only (Tizen AVPlay VOD, no headers to forward): resolve the
-        //   addon redirect here and hand AVPlay the final media URL, as Stremio
-        //   does; some Tizen 6.0 firmware rejects seeks on redirect endpoints.
+        //   addon redirect here and hand AVPlay the final media URL directly;
+        //   some Tizen 6.0 firmware rejects seeks on redirect endpoints.
         // - Headers the player cannot send (Referer on AVPlay, any header on the
         //   webOS <video>): play directly when the CDN serves the media without
         //   them. Adaptive manifests keep the proxy because their segments may
@@ -386,10 +389,7 @@ export function createPlayerControllerMethods18() {
                   const options = Platform.isTizen() ? { playbackEngine: "hls.js", forceProxy: true } : proxyOptions;
                   return (await playbackProxy.resolve(nextUrl, browserProxyHeaders || requestHeaders, options)).url;
                 },
-                fetchPlaylist: async (playlistUrl) => {
-                  const response = await fetch(playlistUrl, { headers: this.headersForHls(requestHeaders) });
-                  return response.ok ? { url: response.url, text: await response.text() } : null;
-                }
+                fetchPlaylist: (playlistUrl) => inspectPlaylist(playlistUrl, this.headersForHls(requestHeaders))
               })
             : null;
 
@@ -657,7 +657,7 @@ export function createPlayerControllerMethods18() {
           const isWebOsMatroskaPlayback = Platform.isWebOS() && this.normalizeMimeType(sourceType) === "video/x-matroska";
           const shouldStageWebOsNativePlayback = isWebOsEngineFsPlayback || isWebOsMatroskaPlayback;
           if (shouldStageWebOsNativePlayback) {
-            // Match Stremio's webOS startup order: src -> mediaId -> load -> play.
+            // Use the webOS startup order: src -> mediaId -> load -> play.
             this.applyWebOsStagedNativeSource(playbackUrl, "native-file");
             await this.prepareWebOsStagedNativePlayback(playToken, playbackUrl);
             if (!this.isPlaybackRequestActive(playToken, playbackUrl)) {

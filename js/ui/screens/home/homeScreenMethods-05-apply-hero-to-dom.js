@@ -73,12 +73,13 @@ export function createHomeScreenMethods05() {
         return;
       }
 
+      let backdropReady = null;
       const backdrop = heroNode.querySelector(".home-hero-backdrop:not(.home-hero-backdrop-transition-ghost)");
       if (backdrop) {
         const src = display.backdrop || "";
         const artwork = heroArtworkBackground(this);
         if (backdrop instanceof HTMLImageElement) {
-          animateHeroBackdropSwap(backdrop, src, display.title || "featured", heroCrossfadeMs, artwork);
+          backdropReady = animateHeroBackdropSwap(backdrop, src, display.title || "featured", heroCrossfadeMs, artwork);
         } else if (src) {
           if (typeof document?.createElement === "function" && backdrop.parentNode) {
             const img = document.createElement("img");
@@ -88,7 +89,7 @@ export function createHomeScreenMethods05() {
             img.setAttribute("fetchpriority", "high");
             backdrop.parentNode.replaceChild(img, backdrop);
             registerHomeDomNodes([img]);
-            animateHeroBackdropSwap(img, src, display.title || "featured", heroCrossfadeMs, artwork);
+            backdropReady = animateHeroBackdropSwap(img, src, display.title || "featured", heroCrossfadeMs, artwork);
           } else {
             backdrop.setAttribute("src", src);
             backdrop.setAttribute("alt", "");
@@ -98,6 +99,24 @@ export function createHomeScreenMethods05() {
           backdrop.removeAttribute("src");
           backdrop.classList.add("placeholder");
         }
+      }
+      if (this.layoutMode === "modern") {
+        const settleToken = (this.heroBackdropSettleToken = Number(this.heroBackdropSettleToken || 0) + 1);
+        this.heroBackdropSettlePromise = backdropReady
+          ? Promise.resolve(backdropReady)
+              .catch(() => null)
+              .then(
+                () =>
+                  new Promise((resolve) => {
+                    setTimeout(() => {
+                      if (Number(this.heroBackdropSettleToken || 0) === settleToken) {
+                        this.heroBackdropSettlePromise = null;
+                      }
+                      resolve();
+                    }, heroCrossfadeMs + 50);
+                  })
+              )
+          : null;
       }
 
       const titleNode = heroNode.querySelector(".home-hero-title-text");
@@ -118,7 +137,7 @@ export function createHomeScreenMethods05() {
       const brandNode = heroNode.querySelector(".home-hero-brand");
       if (display.logo) {
         if (logoNode) {
-          animateHeroLogoSwap(logoNode, display.logo, display.title || "logo", heroCrossfadeMs);
+          animateHeroLogoSwap(logoNode, display.logo, display.title || "logo", heroCrossfadeMs, backdropReady);
         } else if (brandNode) {
           const insertedLogo = document.createElement("img");
           insertedLogo.className = "home-hero-logo";
@@ -131,7 +150,7 @@ export function createHomeScreenMethods05() {
           // The logo belongs to the rendered hero, unlike temporary transition
           // ghosts. Let incremental refreshes reuse or remove it.
           registerHomeDomNodes([insertedLogo]);
-          animateHeroLogoSwap(insertedLogo, display.logo, display.title || "logo", heroCrossfadeMs);
+          animateHeroLogoSwap(insertedLogo, display.logo, display.title || "logo", heroCrossfadeMs, backdropReady);
         }
       } else if (logoNode) {
         logoNode.remove();
