@@ -1,12 +1,10 @@
+<p align="center"><img src="assets/brand/app_logo_wordmark.png" width="300" alt=""></p>
+<h1 align="center">Nuvio TV Smart</h1>
+<p align="center">Organize and play media from your own sources on a TV or in a browser.</p>
+
+To try the browser version on this fork's `canary` branch, follow the [browser setup guide](docs/browser.md). For a TV, [check your model](#supported-tvs) and choose a download below. The installers and TV packages come from [NuvioMedia](https://github.com/NuvioMedia/NuvioTVSmart).
+
 <div align="center">
-
-  <img src="assets/brand/app_logo_wordmark.png" alt="Nuvio" width="300" />
-
-  <p>
-    A free, open-source media app for your phone, your desktop, and the TV you already own.
-    <br />
-    Bring your own sources. Nuvio turns them into a library with artwork, ratings, subtitles, and your place saved on every screen.
-  </p>
 
 [Website](https://nuvio.tv) · [GitHub releases](https://github.com/NuvioMedia/NuvioTVSmart/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
 
@@ -81,14 +79,16 @@ LG removes sideloaded apps when the Developer Mode session expires. On webOS 4 a
 
 ## Build from source
 
+Use the Node.js version in [mise.toml](mise.toml). If you use mise, run `mise install` in the project folder before `npm ci`.
+
 ```bash
-git clone https://github.com/NuvioMedia/NuvioTVSmart.git
+git clone --branch canary https://github.com/RisPNG/NuvioTVSmart.git
 cd NuvioTVSmart
-npm install
+npm ci
 npm run build
 ```
 
-Nuvio TV Smart is built with JavaScript, HTML, CSS, and platform TV APIs. Development requires Node.js and npm. The build emits a modern bundle and an ES5 one for older TVs, and the app loads the right one at startup.
+The build produces a modern JavaScript bundle and an ES5 bundle for older TVs. The app picks the one it needs at startup.
 
 ### TV packages
 
@@ -121,23 +121,7 @@ npm test
 
 ### Run in a browser
 
-Use Node.js and npm from the project toolchain. After installing dependencies, copy `local.example.properties` to `local.properties` and set `NUVIO_SUPABASE_URL`, `NUVIO_SUPABASE_ANON_KEY`, and `TMDB_API_KEY` for account sync and movie and episode lookups. Only use public client configuration in this file. Enter your account credentials in the app.
-
-```sh
-mise exec -- npm run serve
-```
-
-Open [Nuvio TV](http://127.0.0.1:12360/) and sign in with email or choose QR login from the account menu. Use the arrow keys, Enter, and Escape to navigate. Allow the first sync to finish before searching for plugin sources.
-
-The server builds the app if the bundle is missing. Run `mise exec -- npm run build` after frontend changes. Restart the server after changing its configuration or code. Set `HOST` and `PORT` to change the default loopback listener. An HTTPS reverse proxy should preserve the request host and allow streaming responses and byte ranges. A health check can use `GET /`.
-
-The browser plays supported files, HLS, and DASH using its media codecs. Signed-in sessions can fetch plugin resources and relay public HLS streams or files that require provider headers. The relay accepts public HTTP and HTTPS destinations on their standard ports. Playback links expire after 15 minutes of inactivity.
-
-Install FFmpeg with HLS, libx264, and AAC support and place both `ffmpeg` and `ffprobe` on the server's PATH, or set `FFMPEG_PATH` and `FFPROBE_PATH`. The server inspects files on playback, keeps compatible tracks, and packages incompatible containers as HLS. It converts unsupported audio to stereo AAC and unsupported video to H.264 at up to 1080p. Alternate audio and embedded text subtitles appear in the player. Seeking beyond the available segments restarts conversion at that position. Without the tools, the browser can still play files it supports directly.
-
-To use torrents, sign in and turn on P2P in Settings → Playback or accept the prompt when selecting a torrent. The server joins the swarm, so peers can see the server's IP address. File uploads are disabled. Use only content you have the right to access. WebTorrent uses DHT and public UDP trackers. Availability and startup time depend on peers. Set `TORRENT_ENABLED=false` to disable the service.
-
-Torrent and conversion files use separate directories in the system temporary folder. The defaults allow two active torrents, 4 GiB per selected file, and 8 GiB of torrent cache. Set `TORRENT_MAX_ACTIVE`, `TORRENT_MAX_FILE_BYTES`, `TORRENT_CACHE_BYTES`, or `TORRENT_METADATA_TIMEOUT_MS` (default 30000) to tune these limits. FFmpeg defaults to one concurrent conversion, a 4 GiB source limit and a 4 GiB output budget. Configure these with `TRANSCODE_MAX_CONCURRENT`, `TRANSCODE_MAX_SOURCE_BYTES`, and `TRANSCODE_MAX_DISK_BYTES`. Restart the server after changing these values.
+[Set up the browser app](docs/browser.md) to run it locally, configure FFmpeg or change the server's storage limits.
 
 ## Credits
 
